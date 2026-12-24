@@ -1,0 +1,8 @@
+wifi_config.h
+build/
+.pio/
+.vscode/
+*.elf
+*.bin
+*.log
+.DS_Store

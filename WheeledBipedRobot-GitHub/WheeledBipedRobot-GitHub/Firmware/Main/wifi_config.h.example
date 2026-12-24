@@ -1,4 +1,0 @@
-#pragma once
-const char* AP_SSID = "RobotLab";
-const char* AP_PASSWORD = "";
-static_assert(false, "Set a private Wi-Fi password and remove this line before compiling");

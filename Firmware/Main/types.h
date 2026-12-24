@@ -1,0 +1,19 @@
+#pragma once
+#include <Arduino.h>
+
+struct IMUData {
+  float ax, ay, az;   // acceleration [m/s^2]
+  float gx, gy, gz;   // angular rate [rad/s]
+  float temp;         // [°C]
+  float pitch;        // filtered pitch angle [deg]
+};
+
+struct ControllerState {
+  float lx = 0, ly = 0;        // left stick (L3), -1.0 to 1.0
+  float rx = 0, ry = 0;        // right stick (R3), -1.0 to 1.0
+  uint8_t l2 = 0, r2 = 0;      // analog triggers, 0 to 255
+  bool l1 = false, r1 = false;
+  bool triangleBtn = false, circleBtn = false, crossBtn = false, squareBtn = false;
+  bool dpadUp = false, dpadDown = false, dpadLeft = false, dpadRight = false;
+  unsigned long lastUpdate = 0;   // millis() of the last message received
+};

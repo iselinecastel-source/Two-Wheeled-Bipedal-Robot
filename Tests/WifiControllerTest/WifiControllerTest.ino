@@ -1,35 +1,20 @@
-/*
- * ESP32-S3 — Manette virtuelle style DualShock 4 complete, servie en page web
- * --------------------------------------------------------------------------
- * Reproduit la disposition physique d'une DS4 : 2 sticks analogiques (L3/R3),
- * D-pad, 4 boutons face (triangle/cercle/croix/carre), L1/R1 (digital),
- * L2/R2 (gachettes analogiques 0-255, comme le vrai hardware DS4).
- *
- * ================== LIBRAIRIES (identiques a la version precedente) ==================
- *   1. "AsyncTCP"          -> Library Manager, auteur "ESP32Async"
- *   2. "ESPAsyncWebServer"  -> Library Manager, auteur "ESP32Async"
- *   3. "ArduinoJson"        -> Library Manager, auteur "Benoit Blanchon"
- *
- * ================== UTILISATION ==================
- * 1. Upload sur l'ESP32-S3
- * 2. Serial Monitor a 115200 bauds
- * 3. Connecter le telephone au point d acces defini dans wifi_config.h.
- * 4. Navigateur -> http://192.168.4.1 -- EN MODE PAYSAGE (tourne le telephone)
- *
- * ================== REFERENCE DES CHAMPS JSON ENVOYES ==================
- *   lx, ly       : stick gauche (L3),  float -1.0 a 1.0
- *   rx, ry       : stick droit  (R3),  float -1.0 a 1.0
- *   l2, r2       : gachettes analogiques, int 0 a 255
- *   l1, r1       : boutons d'epaule digitaux, bool
- *   triangle, circle, cross, square : boutons face, bool
- *   dpadUp, dpadDown, dpadLeft, dpadRight : croix directionnelle, bool
- */
+// Phone controller test: serves the virtual gamepad page and prints what it receives.
+//
+// 1. Copy wifi_config.h.example to wifi_config.h and set a password.
+// 2. Upload, then open the Serial Monitor at 115200 baud.
+// 3. Connect the phone to the access point and open http://192.168.4.1 in landscape mode.
+//
+// JSON fields sent by the page:
+//   lx, ly, rx, ry                       sticks, -1.0 to 1.0
+//   l2, r2                               analog triggers, 0 to 255
+//   l1, r1                               shoulder buttons, bool
+//   triangle, circle, cross, square      face buttons, bool
+//   dpadUp, dpadDown, dpadLeft, dpadRight  D-pad, bool
 
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 
-// ==================== CONFIG ====================
 #include "wifi_config.h"
 
 // ===================================================
@@ -38,18 +23,16 @@ AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
 
 struct ControllerState {
-  float lx = 0, ly = 0;        // stick gauche (L3), -1.0 a 1.0
-  float rx = 0, ry = 0;        // stick droit (R3), -1.0 a 1.0
-  uint8_t l2 = 0, r2 = 0;      // gachettes analogiques, 0-255 (spec reelle DS4)
+  float lx = 0, ly = 0;        // left stick (L3), -1.0 to 1.0
+  float rx = 0, ry = 0;        // right stick (R3), -1.0 to 1.0
+  uint8_t l2 = 0, r2 = 0;      // analog triggers, 0 to 255
   bool l1 = false, r1 = false;
   bool triangleBtn = false, circleBtn = false, crossBtn = false, squareBtn = false;
   bool dpadUp = false, dpadDown = false, dpadLeft = false, dpadRight = false;
   unsigned long lastUpdate = 0;
 } controller;
 
-// ===================================================================
-// PAGE WEB (HTML + CSS + JS)
-// ===================================================================
+// ==================== WEB PAGE (HTML + CSS + JS) ====================
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html>
@@ -371,9 +354,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 </html>
 )rawliteral";
 
-// ===================================================================
-// WEBSOCKET : reception + parsing
-// ===================================================================
+// ==================== WEBSOCKET ====================
 void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
                AwsEventType type, void *arg, uint8_t *data, size_t len) {
 
@@ -426,14 +407,9 @@ void handleMessage(char* json) {
     controller.triangleBtn, controller.circleBtn, controller.crossBtn, controller.squareBtn,
     controller.dpadUp, controller.dpadDown, controller.dpadLeft, controller.dpadRight
   );
-
-  // TODO : appelle ici ta fonction de controle robot, ex:
-  // moveRobot(controller.lx, controller.ly);
 }
 
-// ===================================================================
-// SETUP / LOOP
-// ===================================================================
+// ==================== SETUP / LOOP ====================
 void setup() {
   Serial.begin(115200);
   delay(1000);
@@ -460,7 +436,7 @@ void setup() {
 void loop() {
   ws.cleanupClients();
 
-  // Watchdog securite : si plus rien recu depuis 500ms -> tout repasse en neutre/relache
+  // If nothing was received for 500 ms, release every stick and button
   if (controller.lastUpdate != 0 && millis() - controller.lastUpdate > 500) {
     controller.lx = 0; controller.ly = 0;
     controller.rx = 0; controller.ry = 0;
@@ -470,6 +446,5 @@ void loop() {
     controller.crossBtn = false; controller.squareBtn = false;
     controller.dpadUp = false; controller.dpadDown = false;
     controller.dpadLeft = false; controller.dpadRight = false;
-    // TODO : stopper les moteurs ici
   }
 }

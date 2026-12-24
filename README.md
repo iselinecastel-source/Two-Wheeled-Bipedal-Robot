@@ -1,0 +1,147 @@
+# Two-Wheeled Bipedal Robot
+
+Firmware for a self-balancing robot with two wheels and articulated legs, built around an ESP32-S3. The wheels are brushless motors driven with field-oriented control (FOC), and the robot is driven from a phone.
+
+<!-- Add a photo or a GIF of the robot here -->
+
+**Status: experimental prototype, work in progress.** The firmware runs the wheels, the IMU, the balance controller and the phone controller. The hip motors have their own test program and are not part of the balance loop yet.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Phone["Phone joystick"] -->|target wheel speed| V["Velocity PID<br/>10 Hz"]
+    V -->|target pitch| A["Angle PID<br/>100 Hz"]
+    A -->|wheel speed target| F["SimpleFOC<br/>velocity control"]
+    F --> M["2 wheel motors"]
+    IMU["MPU6050 +<br/>complementary filter"] -->|pitch| A
+    M -->|wheel speed| V
+```
+
+Two PID controllers are cascaded:
+
+1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±2°. To move forward, the robot has to lean forward.
+2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±10 rad/s.
+
+SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
+
+The pitch comes from a complementary filter: 98% gyroscope, which is smooth but drifts, and 2% accelerometer, which is noisy but does not drift. The gyroscope offset is measured at startup.
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| ESP32-S3 | Runs all the control code and the Wi-Fi access point |
+| MPU6050 | Accelerometer and gyroscope |
+| 2 brushless motors, 11 pole pairs | Wheels |
+| 2 three-phase PWM drivers | Wheel motor power |
+| 2 AS5048 magnetic encoders | Wheel position and speed |
+| 2 ODrive controllers | Hip motors, over CAN |
+| CAN transceiver | Connects the ESP32-S3 to the CAN bus |
+
+### Wiring
+
+```mermaid
+flowchart LR
+    ESP["ESP32-S3"]
+    ESP -->|"I2C: SDA 48, SCL 21"| IMU["MPU6050"]
+    ESP -->|"SPI: SCK 6, MISO 7, MOSI 5<br/>CS 4"| E1["Encoder 1"]
+    ESP -->|"same SPI bus<br/>CS 15"| E2["Encoder 2"]
+    ESP -->|"PWM 37, 38, 39"| D1["Driver 1"] --> M1["Wheel motor 1"]
+    ESP -->|"PWM 46, 9, 10<br/>enable 11"| D2["Driver 2"] --> M2["Wheel motor 2"]
+    ESP -->|"TX 43, RX 44"| T["CAN transceiver"]
+    T -->|"500 kbit/s, node 1"| O1["ODrive 1"]
+    T -->|"node 2"| O2["ODrive 2"]
+```
+
+## Repository structure
+
+```
+Firmware/Main/          Main firmware
+  Main.ino              Setup and main loop
+  imu.*                 MPU6050 and pitch estimation
+  pid.*                 Balance controller and serial tuning
+  wheel_motor.*         Wheel motors (SimpleFOC)
+  web_controller.*      Wi-Fi access point and phone controller
+  hip_motor.*           Hip motors (ODrive over CAN), not called yet
+  types.h               Shared data structures
+Tests/                  One independent program per component
+```
+
+## Build and upload
+
+1. Install the Arduino IDE and the ESP32 board package.
+2. Install the libraries below.
+3. Copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same folder. Set a password of 8 to 63 characters and delete the `static_assert` line. Git ignores this file, so the password stays private.
+4. Select **ESP32S3 Dev Module**, with **USB CDC On Boot: Enabled**, **Flash Size: 4MB** and **PSRAM: Disabled**.
+5. Open `Firmware/Main/Main.ino` and upload it.
+
+| Library | Version |
+|---|---|
+| ESP32 Arduino Core | 3.3.8 |
+| Simple FOC | 2.4.0 |
+| PID | 1.2.0 |
+| ODriveArduino | 0.10.9 |
+| Adafruit MPU6050 | 2.2.9 |
+| Adafruit Unified Sensor | 1.1.15 |
+| Adafruit BusIO | 1.17.4 |
+| ArduinoJson | 7.4.3 |
+| Async TCP | 3.4.10 |
+| ESP Async WebServer | 3.11.2 |
+
+The firmware and all the test programs compile with these versions.
+
+## Run it
+
+> **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power.
+
+1. Connect the robot to a computer over USB, power the motors and open the Serial Monitor at 115200 baud. The wheels move slightly while the motors align, then the robot waits for the serial connection.
+2. Keep the robot still while the gyroscope calibrates.
+3. Send the PID gains. They all start at 0, so the wheels stay still until you do.
+
+   | Command | Sets |
+   |---|---|
+   | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
+   | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
+
+   For example, `AP1.5` sets the angle Kp to 1.5. End each command with a new line.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1` in landscape mode. The left stick moves the robot forward and backward.
+
+## Tests
+
+Run these one at a time before the full firmware, to check each part on its own.
+
+| Program | Checks |
+|---|---|
+| `AccelerometerTest` | MPU6050 readings |
+| `MagneticSensorTest` | Angle and speed of both encoders |
+| `FOCMotorTest` | Both wheel motors with SimpleFOC |
+| `CANMotorTest` | Both ODrive controllers: connects and holds position |
+| `WifiControllerTest` | Phone controller (needs its own `wifi_config.h`) |
+
+## Known limitations
+
+- **PID gains are not saved.** They have to be sent again after every restart.
+- **The robot needs a computer to start**, because it waits for the USB serial connection.
+- **The connection-loss protection is off.** `watchdog()` exists but is not called, so the last joystick command stays active if the phone disconnects.
+- **No steering yet.** Both wheels receive the same command.
+- **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 12 V limit applies.
+
+## Roadmap
+
+- [x] IMU, encoders and wheel motors
+- [x] Cascaded PID controller with live tuning
+- [x] Phone controller
+- [x] CAN communication with the hip motors (test program)
+- [ ] Validate and tune the balance on the robot
+- [ ] Start without a computer, with saved gains
+- [ ] Stop safely when the phone disconnects
+- [ ] Steering
+- [ ] Hip motors in the main loop, then wheel and leg coordination
+- [ ] LQR controller, compared with the current PID
+
+## Authors
+
+**Iseline Castel** and **Kelsey Lomas**
+
+The CAN code is based on the example from the [ODriveArduino](https://github.com/odriverobotics/ODriveArduino) library (MIT License, ODrive Robotics Inc.).

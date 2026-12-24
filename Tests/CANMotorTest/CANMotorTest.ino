@@ -1,176 +1,20 @@
+// Hip motor test: connects to two ODrive controllers over CAN and holds their position.
+//
+// Based on the CAN example of the ODriveArduino library (MIT License, ODrive Robotics Inc.),
+// reduced to the ESP32 TWAI interface.
+// https://docs.odriverobotics.com/v/latest/guides/arduino-can-guide.html
 
 #include <Arduino.h>
 #include "ODriveCAN.h"
-
-// Documentation for this example can be found here:
-// https://docs.odriverobotics.com/v/latest/guides/arduino-can-guide.html
-
-
-/* Configuration of example sketch -------------------------------------------*/
+#include "driver/twai.h"
+#include "ODriveESP32TWAI.hpp"
 
 // CAN bus baudrate. Make sure this matches for every device on the bus
 #define CAN_BAUDRATE 500000
 
-// ODrive node_id for odrv0
+// ODrive node IDs
 #define ODRV0_NODE_ID 1
 #define ODRV1_NODE_ID 2
-
-// Uncomment below the line that corresponds to your hardware.
-// See also "Board-specific settings" to adapt the details for your hardware setup.
-
-// #define IS_TEENSY_BUILTIN // Teensy boards with built-in CAN interface (e.g. Teensy 4.1). See below to select which interface to use.
-// #define IS_ARDUINO_BUILTIN // Arduino boards with built-in CAN interface (e.g. Arduino Uno R4 Minima)
-// #define IS_MCP2515 // Any board with external MCP2515 based extension module. See below to configure the module.
-// #define IS_STM32_BUILTIN // STM32 boards with built-in CAN interface (e.g. STM32F4 Discovery).
-#define IS_ESP32_TWAI // ESP32 boards with built-in TWAI (CAN) interface. Directly uses the ESP-IDF TWAI driver.
-
-
-/* Board-specific includes ---------------------------------------------------*/
-
-#if defined(IS_TEENSY_BUILTIN) + defined(IS_ARDUINO_BUILTIN) + defined(IS_MCP2515) + defined(IS_STM32_BUILTIN) + defined(IS_ESP32_TWAI) != 1
-#warning "Select exactly one hardware option at the top of this file."
-
-#if CAN_HOWMANY > 0 || CANFD_HOWMANY > 0
-#define IS_ARDUINO_BUILTIN
-#warning "guessing that this uses HardwareCAN"
-#else
-#error "cannot guess hardware version"
-#endif
-
-#endif
-
-#ifdef IS_ARDUINO_BUILTIN
-// See https://github.com/arduino/ArduinoCore-API/blob/master/api/HardwareCAN.h
-// and https://github.com/arduino/ArduinoCore-renesas/tree/main/libraries/Arduino_CAN
-
-#include <Arduino_CAN.h>
-#include <ODriveHardwareCAN.hpp>
-#endif // IS_ARDUINO_BUILTIN
-
-#ifdef IS_MCP2515
-// See https://github.com/sandeepmistry/arduino-CAN/
-#include "MCP2515.h"
-#include "ODriveMCPCAN.hpp"
-#endif // IS_MCP2515
-
-#ifdef IS_TEENSY_BUILTIN
-// See https://github.com/tonton81/FlexCAN_T4
-// clone https://github.com/tonton81/FlexCAN_T4.git into /src
-#include <FlexCAN_T4.h>
-#include "ODriveFlexCAN.hpp"
-struct ODriveStatus; // hack to prevent teensy compile error
-#endif // IS_TEENSY_BUILTIN
-
-#ifdef IS_STM32_BUILTIN
-// See https://github.com/pazi88/STM32_CAN
-#include <STM32_CAN.h>
-#include "ODriveSTM32CAN.hpp"
-#endif // IS_STM32_BUILTIN
-
-#ifdef IS_ESP32_TWAI
-// See https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/twai.html
-#include "driver/twai.h"
-#include "ODriveESP32TWAI.hpp"
-#endif // IS_ESP32_TWAI
-
-
-
-/* Board-specific settings ---------------------------------------------------*/
-
-
-/* Teensy */
-
-#ifdef IS_TEENSY_BUILTIN
-
-FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16> can_intf;
-
-bool setupCan() {
-  can_intf.begin();
-  can_intf.setBaudRate(CAN_BAUDRATE);
-  can_intf.setMaxMB(16);
-  can_intf.enableFIFO();
-  can_intf.enableFIFOInterrupt();
-  can_intf.onReceive(onCanMessage);
-  return true;
-}
-
-#endif // IS_TEENSY_BUILTIN
-
-
-/* MCP2515-based extension modules -*/
-
-#ifdef IS_MCP2515
-
-MCP2515Class& can_intf = CAN;
-
-// chip select pin used for the MCP2515
-#define MCP2515_CS 10
-
-// interrupt pin used for the MCP2515
-// NOTE: not all Arduino pins are interruptable, check the documentation for your board!
-#define MCP2515_INT 2
-
-// freqeuncy of the crystal oscillator on the MCP2515 breakout board. 
-// common values are: 16 MHz, 12 MHz, 8 MHz
-#define MCP2515_CLK_HZ 8000000
-
-
-static inline void receiveCallback(int packet_size) {
-  if (packet_size > 8) {
-    return; // not supported
-  }
-  CanMsg msg = {.id = (unsigned int)CAN.packetId(), .len = (uint8_t)packet_size};
-  CAN.readBytes(msg.buffer, packet_size);
-  onCanMessage(msg);
-}
-
-bool setupCan() {
-  // configure and initialize the CAN bus interface
-  CAN.setPins(MCP2515_CS, MCP2515_INT);
-  CAN.setClockFrequency(MCP2515_CLK_HZ);
-  if (!CAN.begin(CAN_BAUDRATE)) {
-    return false;
-  }
-
-  CAN.onReceive(receiveCallback);
-  return true;
-}
-
-#endif // IS_MCP2515
-
-
-/* Arduinos with built-in CAN */
-
-#ifdef IS_ARDUINO_BUILTIN
-
-HardwareCAN& can_intf = CAN;
-
-bool setupCan() {
-  return can_intf.begin((CanBitRate)CAN_BAUDRATE);
-}
-
-#endif
-
-
-/* STM32 boards with built-in CAN */
-
-#ifdef IS_STM32_BUILTIN
-
-STM32_CAN Can1( CAN1 );
-STM32_CAN& can_intf = Can1;
-
-bool setupCan() {
-  can_intf.begin();
-  can_intf.setBaudRate(CAN_BAUDRATE);
-  return true;
-}
-
-#endif // IS_STM32_BUILTIN
-
-
-/* ESP32 boards with built-in TWAI (CAN) */
-
-#ifdef IS_ESP32_TWAI
 
 // Pins used to connect to CAN bus transceiver
 #define ESP32_TWAI_TX_PIN 43
@@ -211,11 +55,6 @@ bool setupCan() {
 
     return true;
 }
-
-#endif // IS_ESP32_TWAI
-
-
-/* Example sketch ------------------------------------------------------------*/
 
 // Instantiate ODrive objects
 ODriveCAN odrv0(wrap_can_intf(can_intf), ODRV0_NODE_ID); // Standard CAN message ID
@@ -265,7 +104,6 @@ void setup() {
   }
   delay(200);
 
-
   Serial.println("Starting ODriveCAN demo");
 
   // Register callbacks for the heartbeat and encoder feedback messages
@@ -275,8 +113,7 @@ void setup() {
   odrv1.onFeedback(onFeedback, &odrv1_user_data);
   odrv1.onStatus(onHeartbeat, &odrv1_user_data);
 
-  // Configure and initialize the CAN bus interface. This function depends on
-  // your hardware and the CAN stack that you're using.
+  // Configure and start the CAN bus
   if (!setupCan()) {
     Serial.println("CAN failed to initialize: reset required");
     while (true); // spin indefinitely
@@ -335,7 +172,7 @@ void loop() {
   static float hold0 = 0;
   static float hold1 = 0;
 
-  // 🧠 Capture current position ONCE
+  // Capture the current position once
   if (!locked && odrv0_user_data.received_feedback && odrv1_user_data.received_feedback) {
 
     hold0 = odrv0_user_data.last_feedback.Pos_Estimate;
@@ -344,13 +181,13 @@ void loop() {
     locked = true;
   }
 
-  // 🌱 Springy hold (stiff + compliant)
+  // Hold that position
   if (locked) {
     odrv0.setPosition(hold0);
     odrv1.setPosition(hold1);
   }
 
-  // feedback printing
+  // Print the feedback
   if (odrv0_user_data.received_feedback) {
     odrv0_user_data.received_feedback = false;
     Serial.print("M1:");

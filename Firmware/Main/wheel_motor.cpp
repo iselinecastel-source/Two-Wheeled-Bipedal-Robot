@@ -1,0 +1,98 @@
+// Wheel motors: SimpleFOC velocity control with AS5048 magnetic encoders over SPI.
+
+#include <Arduino.h>
+#include <SimpleFOC.h>
+#include <SPI.h>
+#include "wheel_motor.h"
+
+// 11 pole pairs
+BLDCMotor motor = BLDCMotor(11);
+BLDCMotor motor2 = BLDCMotor(11);
+
+// PWM pins A, B, C (and the enable pin for driver 2)
+BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
+BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
+
+// Chip select pins 4 and 15
+MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, 4);
+MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, 15);
+
+void wheel_motor_init() {
+  SPI.begin(6, 7, 5);   // SCK, MISO, MOSI
+
+  // Encoders
+  sensor.init();
+  sensor2.init();
+  sensor.min_elapsed_time = 0.001;
+  sensor2.min_elapsed_time = 0.001;
+  motor.linkSensor(&sensor);
+  motor2.linkSensor(&sensor2);
+
+  // Drivers
+  driver.voltage_limit = 12;    // [V]
+  driver2.voltage_limit = 12;
+
+  if (!driver.init()) {
+    Serial.println("Driver init failed for motor 1!");
+    return;
+  }
+
+  if (!driver2.init()) {
+    Serial.println("Driver init failed for motor 2!");
+    return;
+  }
+
+  motor.linkDriver(&driver);
+  motor2.linkDriver(&driver2);
+
+  // Motors
+  motor.voltage_sensor_align = 3;    // [V]
+  motor2.voltage_sensor_align = 3;
+  // [A] Not applied by SimpleFOC in voltage mode, the default torque mode used here
+  motor.current_limit = 1;
+  motor2.current_limit = 1;
+
+  motor.controller = MotionControlType::velocity;
+  motor2.controller = MotionControlType::velocity;
+
+  // Align the sensors and start FOC (the wheels move slightly here)
+  if (!motor.init()) {
+    Serial.println("Motor init failed for motor 1!");
+    return;
+  }
+  if (!motor.initFOC()) {
+    Serial.println("FOC init failed for motor 1!");
+    return;
+  }
+
+  if (!motor2.init()) {
+    Serial.println("Motor init failed for motor 2!");
+    return;
+  }
+  if (!motor2.initFOC()) {
+    Serial.println("FOC init failed for motor 2!");
+    return;
+  }
+
+  _delay(1000);
+}
+
+void wheel_motor_move() {
+  motor.loopFOC();
+  motor.move();
+
+  motor2.loopFOC();
+  motor2.move();
+}
+
+void wheel_motor_setSpeed(float leftSpeed, float rightSpeed) {
+  motor.target = leftSpeed;
+  motor2.target = rightSpeed;
+}
+
+float speed = 0;
+
+float wheel_speed() {
+  speed = (motor.shaftVelocity() + motor2.shaftVelocity()) / 2.0;
+  return speed;
+}
