@@ -66,19 +66,29 @@ Firmware/Main/          Main firmware
   hip_motor.*           Hip motors (ODrive over CAN), not called yet
   types.h               Shared data structures
 Tests/                  One independent program per component
+platformio.ini          PlatformIO settings
 ```
 
 ## Build and upload
 
-1. Install the Arduino IDE and the ESP32 board package.
-2. Install the libraries below.
-3. Copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same folder. Set a password of 8 to 63 characters and delete the `static_assert` line. Git ignores this file, so the password stays private.
-4. Select **ESP32S3 Dev Module**, with **USB CDC On Boot: Enabled**, **Flash Size: 4MB** and **PSRAM: Disabled**.
-5. Open `Firmware/Main/Main.ino` and upload it.
+First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same folder. Set a password of 8 to 63 characters and delete the `static_assert` line. Git ignores this file, so the password stays private.
+
+### With PlatformIO (VS Code)
+
+1. Install the PlatformIO IDE extension and open this folder.
+2. Click **Build**, then **Upload**. `platformio.ini` sets the board and installs the libraries.
+
+### With the Arduino IDE
+
+1. Install the ESP32 board package and the libraries below.
+2. Select **ESP32S3 Dev Module**, with **USB CDC On Boot: Enabled**, **Flash Size: 4MB** and **PSRAM: Disabled**.
+3. Open `Firmware/Main/Main.ino` and upload it.
+
+### Versions
 
 | Library | Version |
 |---|---|
-| ESP32 Arduino Core | 3.3.8 |
+| ESP32 Arduino Core | 3.3.8 (Arduino IDE), 3.3.12 (PlatformIO) |
 | Simple FOC | 2.4.0 |
 | PID | 1.2.0 |
 | ODriveArduino | 0.10.9 |
@@ -89,7 +99,7 @@ Tests/                  One independent program per component
 | Async TCP | 3.4.10 |
 | ESP Async WebServer | 3.11.2 |
 
-The firmware and all the test programs compile with these versions.
+PlatformIO builds the main firmware only. The programs in `Tests/` are for the Arduino IDE.
 
 ## Run it
 
