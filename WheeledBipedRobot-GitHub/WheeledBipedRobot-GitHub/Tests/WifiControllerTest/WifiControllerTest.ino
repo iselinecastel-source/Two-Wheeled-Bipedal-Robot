@@ -1,0 +1,475 @@
+/*
+ * ESP32-S3 — Manette virtuelle style DualShock 4 complete, servie en page web
+ * --------------------------------------------------------------------------
+ * Reproduit la disposition physique d'une DS4 : 2 sticks analogiques (L3/R3),
+ * D-pad, 4 boutons face (triangle/cercle/croix/carre), L1/R1 (digital),
+ * L2/R2 (gachettes analogiques 0-255, comme le vrai hardware DS4).
+ *
+ * ================== LIBRAIRIES (identiques a la version precedente) ==================
+ *   1. "AsyncTCP"          -> Library Manager, auteur "ESP32Async"
+ *   2. "ESPAsyncWebServer"  -> Library Manager, auteur "ESP32Async"
+ *   3. "ArduinoJson"        -> Library Manager, auteur "Benoit Blanchon"
+ *
+ * ================== UTILISATION ==================
+ * 1. Upload sur l'ESP32-S3
+ * 2. Serial Monitor a 115200 bauds
+ * 3. Connecter le telephone au point d acces defini dans wifi_config.h.
+ * 4. Navigateur -> http://192.168.4.1 -- EN MODE PAYSAGE (tourne le telephone)
+ *
+ * ================== REFERENCE DES CHAMPS JSON ENVOYES ==================
+ *   lx, ly       : stick gauche (L3),  float -1.0 a 1.0
+ *   rx, ry       : stick droit  (R3),  float -1.0 a 1.0
+ *   l2, r2       : gachettes analogiques, int 0 a 255
+ *   l1, r1       : boutons d'epaule digitaux, bool
+ *   triangle, circle, cross, square : boutons face, bool
+ *   dpadUp, dpadDown, dpadLeft, dpadRight : croix directionnelle, bool
+ */
+
+#include <WiFi.h>
+#include <ESPAsyncWebServer.h>
+#include <ArduinoJson.h>
+
+// ==================== CONFIG ====================
+#include "wifi_config.h"
+
+// ===================================================
+
+AsyncWebServer server(80);
+AsyncWebSocket ws("/ws");
+
+struct ControllerState {
+  float lx = 0, ly = 0;        // stick gauche (L3), -1.0 a 1.0
+  float rx = 0, ry = 0;        // stick droit (R3), -1.0 a 1.0
+  uint8_t l2 = 0, r2 = 0;      // gachettes analogiques, 0-255 (spec reelle DS4)
+  bool l1 = false, r1 = false;
+  bool triangleBtn = false, circleBtn = false, crossBtn = false, squareBtn = false;
+  bool dpadUp = false, dpadDown = false, dpadLeft = false, dpadRight = false;
+  unsigned long lastUpdate = 0;
+} controller;
+
+// ===================================================================
+// PAGE WEB (HTML + CSS + JS)
+// ===================================================================
+const char INDEX_HTML[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ESP32 DS4 Controller</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; touch-action:none; -webkit-tap-highlight-color:transparent; }
+    html, body { height:100%; overflow:hidden; background:#0d1117; }
+    body { color:#e6edf3; font-family:'Segoe UI',sans-serif; display:flex; flex-direction:column; }
+
+    #status {
+      position:fixed; top:6px; left:50%; transform:translateX(-50%);
+      font-size:11px; padding:4px 12px; border-radius:20px; background:#21262d; z-index:10;
+    }
+    #status.connected { background:#1a7f37; }
+    #status.disconnected { background:#8b1a1a; }
+
+    #rotateWarning {
+      display:none; height:100%; width:100%; flex-direction:column;
+      align-items:center; justify-content:center; text-align:center; padding:20px; gap:14px;
+    }
+    #rotateWarning .icon { font-size:48px; }
+
+    .controller-layout {
+      display:flex; flex:1; justify-content:space-between; align-items:stretch;
+      padding:2vmin 3vmin; gap:2vmin;
+    }
+    .column { display:flex; flex-direction:column; flex:1; gap:1.5vmin; }
+    .right-column { align-items:flex-end; }
+    .left-column { align-items:flex-start; }
+
+    /* ---- Gachettes analogiques L2/R2 ---- */
+    .trigger-row { display:flex; }
+    .trigger-bar {
+      position:relative; width:11vmin; height:20vmin;
+      background:#161b22; border:2px solid #30363d; border-radius:8px;
+      overflow:hidden; display:flex; align-items:flex-start; justify-content:center;
+    }
+    .trigger-fill {
+      position:absolute; bottom:0; left:0; width:100%; height:0%;
+      background:linear-gradient(180deg, #ff8a3d, #d2691e); transition:height 0.03s linear;
+    }
+    .trigger-label { position:relative; z-index:2; font-size:11px; font-weight:bold; margin-top:4px; color:#8b949e; }
+    .trigger-value {
+      position:absolute; bottom:4px; left:0; width:100%; text-align:center;
+      font-size:11px; font-weight:bold; z-index:2;
+    }
+
+    /* ---- Boutons d'epaule L1/R1 ---- */
+    .shoulder-btn {
+      width:11vmin; height:6vmin; border-radius:6px; border:2px solid #30363d;
+      background:#21262d; color:#e6edf3; font-weight:bold; font-size:13px;
+    }
+    .shoulder-btn.active { background:#388bfd; border-color:#58a6ff; }
+
+    .main-row { display:flex; flex:1; align-items:center; justify-content:space-between; align-self:stretch; }
+    .right-column .main-row { flex-direction:row-reverse; }
+
+    /* ---- D-pad ---- */
+    .dpad {
+      display:grid; grid-template-columns:repeat(3, 7.5vmin); grid-template-rows:repeat(3, 7.5vmin);
+      grid-template-areas: ".  up    ." "left .  right" ".  down  .";
+    }
+    .dpad-btn { background:#21262d; border:2px solid #30363d; color:#e6edf3; font-size:16px; }
+    .dpad-up { grid-area:up; border-radius:6px 6px 0 0; }
+    .dpad-down { grid-area:down; border-radius:0 0 6px 6px; }
+    .dpad-left { grid-area:left; border-radius:6px 0 0 6px; }
+    .dpad-right { grid-area:right; border-radius:0 6px 6px 0; }
+    .dpad-btn.active { background:#388bfd; }
+
+    /* ---- Boutons face (triangle/cercle/croix/carre) ---- */
+    .face-buttons {
+      display:grid; grid-template-columns:repeat(3, 7.5vmin); grid-template-rows:repeat(3, 7.5vmin);
+      grid-template-areas: ".  tri  ." "sqr .  cir" ".  crs  .";
+    }
+    .face-btn {
+      border-radius:50%; border:2px solid; font-size:20px; font-weight:bold;
+      background:#161b22; display:flex; align-items:center; justify-content:center;
+    }
+    .face-btn.active { filter:brightness(1.6); }
+    #btnTriangle { grid-area:tri; border-color:#2ea043; color:#2ea043; }
+    #btnCircle   { grid-area:cir; border-color:#da3633; color:#da3633; }
+    #btnCross    { grid-area:crs; border-color:#58a6ff; color:#58a6ff; }
+    #btnSquare   { grid-area:sqr; border-color:#e879c9; color:#e879c9; }
+
+    /* ---- Sticks analogiques ---- */
+    .stick-zone {
+      position:relative; width:26vmin; height:26vmin; border-radius:50%;
+      background:#161b22; border:2px solid #30363d;
+    }
+    .stick {
+      position:absolute; width:10vmin; height:10vmin; border-radius:50%;
+      background:#58a6ff; top:50%; left:50%; margin:-5vmin;
+      box-shadow:0 0 12px rgba(88,166,255,0.6);
+    }
+    .stick-label {
+      position:absolute; bottom:-2.2vmin; left:50%; transform:translateX(-50%);
+      font-size:10px; color:#8b949e;
+    }
+
+    #debug {
+      position:fixed; bottom:2px; left:50%; transform:translateX(-50%);
+      font-size:9px; color:#8b949e; text-align:center; z-index:10; white-space:nowrap;
+    }
+
+    @media (orientation: portrait) {
+      .controller-layout { display:none; }
+      #rotateWarning { display:flex; }
+    }
+  </style>
+</head>
+<body>
+  <div id="status" class="disconnected">Connexion...</div>
+
+  <div id="rotateWarning">
+    <div class="icon">&#128241;&#8635;</div>
+    <div>Tourne ton telephone en mode paysage</div>
+  </div>
+
+  <div class="controller-layout">
+    <div class="column left-column">
+      <div class="trigger-row">
+        <div class="trigger-bar" id="l2Bar">
+          <div class="trigger-fill" id="l2Fill"></div>
+          <span class="trigger-label">L2</span>
+          <span class="trigger-value" id="l2Value">0</span>
+        </div>
+      </div>
+      <button class="shoulder-btn" id="l1Btn">L1</button>
+      <div class="main-row">
+        <div class="dpad">
+          <button class="dpad-btn dpad-up" id="dpadUp">&#9650;</button>
+          <button class="dpad-btn dpad-left" id="dpadLeft">&#9664;</button>
+          <button class="dpad-btn dpad-right" id="dpadRight">&#9654;</button>
+          <button class="dpad-btn dpad-down" id="dpadDown">&#9660;</button>
+        </div>
+        <div class="stick-zone" id="leftStickZone">
+          <div class="stick" id="leftStick"></div>
+          <span class="stick-label">L3</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="column right-column">
+      <div class="trigger-row">
+        <div class="trigger-bar" id="r2Bar">
+          <div class="trigger-fill" id="r2Fill"></div>
+          <span class="trigger-label">R2</span>
+          <span class="trigger-value" id="r2Value">0</span>
+        </div>
+      </div>
+      <button class="shoulder-btn" id="r1Btn">R1</button>
+      <div class="main-row">
+        <div class="face-buttons">
+          <button class="face-btn" id="btnTriangle">&#9651;</button>
+          <button class="face-btn" id="btnCircle">&#9675;</button>
+          <button class="face-btn" id="btnCross">&#10005;</button>
+          <button class="face-btn" id="btnSquare">&#9633;</button>
+        </div>
+        <div class="stick-zone" id="rightStickZone">
+          <div class="stick" id="rightStick"></div>
+          <span class="stick-label">R3</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="debug">-</div>
+
+<script>
+  const statusEl = document.getElementById('status');
+  const debugEl = document.getElementById('debug');
+
+  let state = {
+    lx:0, ly:0, rx:0, ry:0,
+    l1:false, r1:false, l2:0, r2:0,
+    triangle:false, circle:false, cross:false, square:false,
+    dpadUp:false, dpadDown:false, dpadLeft:false, dpadRight:false
+  };
+
+  let ws;
+  function connect() {
+    ws = new WebSocket(`ws://${location.hostname}/ws`);
+    ws.onopen = () => { statusEl.textContent = "Connecte"; statusEl.className = "connected"; };
+    ws.onclose = () => {
+      statusEl.textContent = "Deconnecte - reconnexion...";
+      statusEl.className = "disconnected";
+      setTimeout(connect, 1000);
+    };
+    ws.onerror = () => ws.close();
+  }
+  connect();
+
+  function sendState() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(state));
+    }
+    debugEl.textContent =
+      `LX:${state.lx.toFixed(2)} LY:${state.ly.toFixed(2)} RX:${state.rx.toFixed(2)} RY:${state.ry.toFixed(2)} L2:${state.l2} R2:${state.r2}`;
+  }
+  setInterval(sendState, 50); // 20Hz
+
+  // ==================== STICKS ANALOGIQUES ====================
+  function bindStick(zone, knob, xKey, yKey) {
+    let activeId = null;
+
+    function applyPosition(clientX, clientY) {
+      const rect = zone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxDist = rect.width / 2 - knob.clientWidth / 2;
+
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.min(Math.hypot(dx, dy), maxDist);
+      const angle = Math.atan2(dy, dx);
+      const px = Math.cos(angle) * dist;
+      const py = Math.sin(angle) * dist;
+
+      knob.style.transform = `translate(${px}px, ${py}px)`;
+      state[xKey] = +(px / maxDist).toFixed(2);
+      state[yKey] = +(-py / maxDist).toFixed(2);
+    }
+
+    function reset() {
+      knob.style.transform = 'translate(0px, 0px)';
+      state[xKey] = 0;
+      state[yKey] = 0;
+    }
+
+    zone.addEventListener('pointerdown', e => {
+      activeId = e.pointerId;
+      zone.setPointerCapture(activeId);
+      applyPosition(e.clientX, e.clientY);
+    });
+    zone.addEventListener('pointermove', e => {
+      if (e.pointerId === activeId) applyPosition(e.clientX, e.clientY);
+    });
+    const end = e => { if (e.pointerId === activeId) { activeId = null; reset(); } };
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+  }
+
+  bindStick(document.getElementById('leftStickZone'), document.getElementById('leftStick'), 'lx', 'ly');
+  bindStick(document.getElementById('rightStickZone'), document.getElementById('rightStick'), 'rx', 'ry');
+
+  // ==================== GACHETTES ANALOGIQUES L2/R2 ====================
+  function bindTrigger(bar, fill, valueEl, key) {
+    let activeId = null;
+
+    function applyPosition(clientY) {
+      const rect = bar.getBoundingClientRect();
+      let ratio = 1 - (clientY - rect.top) / rect.height;
+      ratio = Math.max(0, Math.min(1, ratio));
+      const value = Math.round(ratio * 255);
+
+      state[key] = value;
+      fill.style.height = (ratio * 100) + '%';
+      valueEl.textContent = value;
+    }
+
+    function reset() {
+      state[key] = 0;
+      fill.style.height = '0%';
+      valueEl.textContent = '0';
+    }
+
+    bar.addEventListener('pointerdown', e => {
+      activeId = e.pointerId;
+      bar.setPointerCapture(activeId);
+      applyPosition(e.clientY);
+    });
+    bar.addEventListener('pointermove', e => {
+      if (e.pointerId === activeId) applyPosition(e.clientY);
+    });
+    const end = e => { if (e.pointerId === activeId) { activeId = null; reset(); } };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+  }
+
+  bindTrigger(document.getElementById('l2Bar'), document.getElementById('l2Fill'), document.getElementById('l2Value'), 'l2');
+  bindTrigger(document.getElementById('r2Bar'), document.getElementById('r2Fill'), document.getElementById('r2Value'), 'r2');
+
+  // ==================== BOUTONS DIGITAUX (L1/R1, face, D-pad) ====================
+  function bindButton(el, key) {
+    let activeId = null;
+    const press = e => {
+      activeId = e.pointerId;
+      el.setPointerCapture(activeId);
+      state[key] = true;
+      el.classList.add('active');
+    };
+    const release = e => {
+      if (activeId !== null && (!e || e.pointerId === activeId)) {
+        activeId = null;
+        state[key] = false;
+        el.classList.remove('active');
+      }
+    };
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  }
+
+  bindButton(document.getElementById('l1Btn'), 'l1');
+  bindButton(document.getElementById('r1Btn'), 'r1');
+  bindButton(document.getElementById('btnTriangle'), 'triangle');
+  bindButton(document.getElementById('btnCircle'), 'circle');
+  bindButton(document.getElementById('btnCross'), 'cross');
+  bindButton(document.getElementById('btnSquare'), 'square');
+  bindButton(document.getElementById('dpadUp'), 'dpadUp');
+  bindButton(document.getElementById('dpadDown'), 'dpadDown');
+  bindButton(document.getElementById('dpadLeft'), 'dpadLeft');
+  bindButton(document.getElementById('dpadRight'), 'dpadRight');
+</script>
+</body>
+</html>
+)rawliteral";
+
+// ===================================================================
+// WEBSOCKET : reception + parsing
+// ===================================================================
+void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
+               AwsEventType type, void *arg, uint8_t *data, size_t len) {
+
+  if (type == WS_EVT_CONNECT) {
+    Serial.printf("[WS] Client connecte, IP: %s\n", client->remoteIP().toString().c_str());
+  } else if (type == WS_EVT_DISCONNECT) {
+    Serial.println("[WS] Client deconnecte");
+  } else if (type == WS_EVT_DATA) {
+    AwsFrameInfo *info = (AwsFrameInfo*)arg;
+    if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
+      data[len] = 0;
+      handleMessage((char*)data);
+    }
+  }
+}
+
+void handleMessage(char* json) {
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, json);
+
+  if (err) {
+    Serial.print("[ERREUR JSON] ");
+    Serial.println(err.c_str());
+    return;
+  }
+
+  controller.lx = doc["lx"] | 0.0;
+  controller.ly = doc["ly"] | 0.0;
+  controller.rx = doc["rx"] | 0.0;
+  controller.ry = doc["ry"] | 0.0;
+  controller.l2 = doc["l2"] | 0;
+  controller.r2 = doc["r2"] | 0;
+  controller.l1 = doc["l1"] | false;
+  controller.r1 = doc["r1"] | false;
+  controller.triangleBtn = doc["triangle"] | false;
+  controller.circleBtn   = doc["circle"] | false;
+  controller.crossBtn    = doc["cross"] | false;
+  controller.squareBtn   = doc["square"] | false;
+  controller.dpadUp    = doc["dpadUp"] | false;
+  controller.dpadDown  = doc["dpadDown"] | false;
+  controller.dpadLeft  = doc["dpadLeft"] | false;
+  controller.dpadRight = doc["dpadRight"] | false;
+  controller.lastUpdate = millis();
+
+  Serial.printf(
+    "[RECU] LX:%.2f LY:%.2f RX:%.2f RY:%.2f | L2:%3d R2:%3d | L1:%d R1:%d | TRI:%d CIR:%d CRO:%d SQR:%d | DPAD U:%d D:%d L:%d R:%d\n",
+    controller.lx, controller.ly, controller.rx, controller.ry,
+    controller.l2, controller.r2,
+    controller.l1, controller.r1,
+    controller.triangleBtn, controller.circleBtn, controller.crossBtn, controller.squareBtn,
+    controller.dpadUp, controller.dpadDown, controller.dpadLeft, controller.dpadRight
+  );
+
+  // TODO : appelle ici ta fonction de controle robot, ex:
+  // moveRobot(controller.lx, controller.ly);
+}
+
+// ===================================================================
+// SETUP / LOOP
+// ===================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("\n=== ESP32-S3 : Manette DS4 Web Controller ===");
+
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_SSID, AP_PASSWORD);
+
+  Serial.printf(">>> Point d'acces WiFi cree : %s\n", AP_SSID);
+  Serial.print(">>> IP a rentrer dans le navigateur du telephone : ");
+  Serial.println(WiFi.softAPIP());
+
+  ws.onEvent(onWsEvent);
+  server.addHandler(&ws);
+
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send_P(200, "text/html", INDEX_HTML);
+  });
+
+  server.begin();
+  Serial.println(">>> Serveur demarre. Connecte-toi au WiFi puis ouvre http://192.168.4.1 EN MODE PAYSAGE\n");
+}
+
+void loop() {
+  ws.cleanupClients();
+
+  // Watchdog securite : si plus rien recu depuis 500ms -> tout repasse en neutre/relache
+  if (controller.lastUpdate != 0 && millis() - controller.lastUpdate > 500) {
+    controller.lx = 0; controller.ly = 0;
+    controller.rx = 0; controller.ry = 0;
+    controller.l2 = 0; controller.r2 = 0;
+    controller.l1 = false; controller.r1 = false;
+    controller.triangleBtn = false; controller.circleBtn = false;
+    controller.crossBtn = false; controller.squareBtn = false;
+    controller.dpadUp = false; controller.dpadDown = false;
+    controller.dpadLeft = false; controller.dpadRight = false;
+    // TODO : stopper les moteurs ici
+  }
+}
