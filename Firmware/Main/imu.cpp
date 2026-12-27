@@ -90,7 +90,8 @@ IMUData imu_read() {
       * 180 / M_PI;
 
   // Pitch rate from the gyro [deg/s]
-  float gyro_rate = (g.gyro.y - gyro_offset_y) * 180 / M_PI;
+  // Minus sign: with the chip facing up, a positive rotation around Y makes acceleration.x go down
+  float gyro_rate = -(g.gyro.y - gyro_offset_y) * 180 / M_PI;
 
   // Complementary filter
   pitch_angle += gyro_rate * dt;

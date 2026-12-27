@@ -32,7 +32,7 @@ The pitch comes from a complementary filter: 98% gyroscope, which is smooth but 
 | Part | Role |
 |---|---|
 | ESP32-S3 | Runs all the control code and the Wi-Fi access point |
-| MPU6050 | Accelerometer and gyroscope |
+| MPU6050 | Accelerometer and gyroscope, mounted flat with the chip facing up |
 | 2 brushless motors, 11 pole pairs | Wheels |
 | 2 three-phase PWM drivers | Wheel motor power |
 | 2 AS5048 magnetic encoders | Wheel position and speed |
@@ -136,7 +136,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - **The robot needs a computer to start**, because it waits for the USB serial connection.
 - **The connection-loss protection is off.** `watchdog()` exists but is not called, so the last joystick command stays active if the phone disconnects.
 - **No steering yet.** Both wheels receive the same command.
-- **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 12 V limit applies.
+- **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 
 ## Roadmap
 

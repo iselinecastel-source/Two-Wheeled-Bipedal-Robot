@@ -46,6 +46,9 @@ void wheel_motor_init() {
   motor2.linkDriver(&driver2);
 
   // Motors
+  // Low limit on purpose: a blocked motor turns almost all its power into heat
+  motor.voltage_limit = 6;           // [V]
+  motor2.voltage_limit = 6;
   motor.voltage_sensor_align = 3;    // [V]
   motor2.voltage_sensor_align = 3;
   // [A] Not applied by SimpleFOC in voltage mode, the default torque mode used here
