@@ -67,6 +67,7 @@ Firmware/Main/          Main firmware
   types.h               Shared data structures
 Tests/                  One independent program per component
 platformio.ini          PlatformIO settings
+select_sketch.py        Lets PlatformIO build the test programs
 ```
 
 ## Build and upload
@@ -76,7 +77,8 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 ### With PlatformIO (VS Code)
 
 1. Install the PlatformIO IDE extension and open this folder.
-2. Click **Build**, then **Upload**. `platformio.ini` sets the board and installs the libraries.
+2. Choose the program in the bottom bar: `Default` is the main firmware, and each test has its own name.
+3. Click **Upload**. It compiles first, and `platformio.ini` sets the board and installs the libraries.
 
 ### With the Arduino IDE
 
@@ -99,8 +101,6 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 | Async TCP | 3.4.10 |
 | ESP Async WebServer | 3.11.2 |
 
-PlatformIO builds the main firmware only. The programs in `Tests/` are for the Arduino IDE.
-
 ## Run it
 
 > **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power.
@@ -121,13 +121,14 @@ PlatformIO builds the main firmware only. The programs in `Tests/` are for the A
 
 Run these one at a time before the full firmware, to check each part on its own.
 
-| Program | Checks |
-|---|---|
-| `AccelerometerTest` | MPU6050 readings |
-| `MagneticSensorTest` | Angle and speed of both encoders |
-| `FOCMotorTest` | Both wheel motors with SimpleFOC |
-| `CANMotorTest` | Both ODrive controllers: connects and holds position |
-| `WifiControllerTest` | Phone controller (needs its own `wifi_config.h`) |
+| Program | PlatformIO name | Checks |
+|---|---|---|
+| `AccelerometerTest` | `test_accelerometer` | MPU6050 readings |
+| `MagneticSensorTest` | `test_encoders` | Angle and speed of both encoders |
+| `EncoderAlignmentTest` | `test_encoder_alignment` | Encoder accuracy over one turn, to check that the magnet is centered |
+| `FOCMotorTest` | `test_wheel_motors` | Both wheel motors with SimpleFOC |
+| `CANMotorTest` | `test_hip_motors` | Both ODrive controllers: connects and holds position |
+| `WifiControllerTest` | `test_phone_controller` | Phone controller (in the Arduino IDE, it needs its own `wifi_config.h`) |
 
 ## Known limitations
 

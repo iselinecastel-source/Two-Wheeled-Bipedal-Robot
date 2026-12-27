@@ -36,25 +36,10 @@ void loop() {
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
 
-  /* Print out the values */
-  Serial.print("AccelX:");
-  Serial.print(a.acceleration.x);
-  Serial.print(",");
-  Serial.print("AccelY:");
-  Serial.print(a.acceleration.y);
-  Serial.print(",");
-  Serial.print("AccelZ:");
-  Serial.print(a.acceleration.z);
-  Serial.print(", ");
-  Serial.print("GyroX:");
-  Serial.print(g.gyro.x);
-  Serial.print(",");
-  Serial.print("GyroY:");
-  Serial.print(g.gyro.y);
-  Serial.print(",");
-  Serial.print("GyroZ:");
-  Serial.print(g.gyro.z);
-  Serial.println("");
+  /* Print out the values in fixed-width columns, 10 times per second */
+  Serial.printf("AccelX:%7.2f, AccelY:%7.2f, AccelZ:%7.2f, GyroX:%7.2f, GyroY:%7.2f, GyroZ:%7.2f\n",
+                a.acceleration.x, a.acceleration.y, a.acceleration.z,
+                g.gyro.x, g.gyro.y, g.gyro.z);
 
-  delay(10);
+  delay(100);
 }

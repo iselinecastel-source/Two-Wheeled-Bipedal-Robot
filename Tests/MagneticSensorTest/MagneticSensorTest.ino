@@ -17,6 +17,9 @@ void setup() {
   // initialise magnetic sensor hardware
   sensor.init();
   sensor2.init();
+  // Same setting as the main firmware: less noise on the speed
+  sensor.min_elapsed_time = 0.001;
+  sensor2.min_elapsed_time = 0.001;
   Serial.println("Sensors ready");
   _delay(1000);
 }
@@ -30,18 +33,13 @@ void loop() {
   sensor.update();
   sensor2.update();
 
-  Serial.print("A1:");
-  Serial.print(sensor.getAngle());
-  Serial.print('\t');
-
-  Serial.print("V1:");
-  Serial.print(sensor.getVelocity());
-  Serial.print('\t');
-
-  Serial.print("A2:");
-  Serial.print(sensor2.getAngle());
-  Serial.print('\t');
-
-  Serial.print("V2:");
-  Serial.println(sensor2.getVelocity());
+  // Print in fixed-width columns, 10 times per second.
+  // The sensors are still read on every loop, so no turn is missed.
+  static uint32_t lastPrint = 0;
+  if (millis() - lastPrint >= 100) {
+    lastPrint = millis();
+    Serial.printf("A1:%8.2f, V1:%7.2f, A2:%8.2f, V2:%7.2f\n",
+                  sensor.getAngle(), sensor.getVelocity(),
+                  sensor2.getAngle(), sensor2.getVelocity());
+  }
 }
