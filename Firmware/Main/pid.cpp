@@ -113,6 +113,10 @@ void balance_serial() {
   anglePID.SetMode(MANUAL);
   velocityPID.SetMode(MANUAL);
 
+  // The PID library restarts from the last output: without this, the wheels keep their old speed
+  angle_output = 0;
+  desired_pitch = 0;
+
   anglePID.SetMode(AUTOMATIC);
   velocityPID.SetMode(AUTOMATIC);
 
