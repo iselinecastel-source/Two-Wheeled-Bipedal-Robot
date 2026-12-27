@@ -9,6 +9,11 @@
 BLDCMotor motor = BLDCMotor(11);
 BLDCMotor motor2 = BLDCMotor(11);
 
+// The two motors face opposite ways, so one of them is reversed.
+// If both wheels drive away from the fall, swap the two signs.
+const float WHEEL_1_DIRECTION = 1;
+const float WHEEL_2_DIRECTION = -1;
+
 // PWM pins A, B, C (and the enable pin for driver 2)
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
 BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
@@ -89,13 +94,13 @@ void wheel_motor_move() {
 }
 
 void wheel_motor_setSpeed(float leftSpeed, float rightSpeed) {
-  motor.target = leftSpeed;
-  motor2.target = rightSpeed;
+  motor.target = WHEEL_1_DIRECTION * leftSpeed;
+  motor2.target = WHEEL_2_DIRECTION * rightSpeed;
 }
 
 float speed = 0;
 
 float wheel_speed() {
-  speed = (motor.shaftVelocity() + motor2.shaftVelocity()) / 2.0;
+  speed = (WHEEL_1_DIRECTION * motor.shaftVelocity() + WHEEL_2_DIRECTION * motor2.shaftVelocity()) / 2.0;
   return speed;
 }
