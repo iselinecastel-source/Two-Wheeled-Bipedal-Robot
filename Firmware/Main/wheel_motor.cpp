@@ -22,6 +22,9 @@ BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
 MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, 4);
 MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, 15);
 
+bool motors_ready = false;
+bool motors_on = false;
+
 void wheel_motor_init() {
   SPI.begin(6, 7, 5);   // SCK, MISO, MOSI
 
@@ -82,7 +85,24 @@ void wheel_motor_init() {
     return;
   }
 
+  motors_ready = true;
+  motors_on = true;
+
   _delay(1000);
+}
+
+void wheel_motor_enable(bool on) {
+  if (!motors_ready || on == motors_on)
+    return;
+
+  if (on) {
+    motor.enable();
+    motor2.enable();
+  } else {
+    motor.disable();
+    motor2.disable();
+  }
+  motors_on = on;
 }
 
 void wheel_motor_move() {

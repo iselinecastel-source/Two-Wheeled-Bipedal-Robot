@@ -46,6 +46,10 @@ void loop() {
       controller.ly * JOYSTICK_MAX_SPEED
     );
 
+    // With all the angle gains at 0, the motors are off. A speed target of 0 would
+    // still make them push, draw current and heat up.
+    wheel_motor_enable(balance_active());
+
     // Both wheels get the same command: the robot does not steer yet
     wheel_motor_setSpeed(cmd, cmd);
   }

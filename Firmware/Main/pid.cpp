@@ -137,6 +137,10 @@ void balance_serial() {
   Serial.println(Kd_velocity);
 }
 
+bool balance_active() {
+  return Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0;
+}
+
 float balance_update(
     float robot_pitch,
     float wheel_velocity,

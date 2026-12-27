@@ -107,14 +107,14 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 1. Connect the robot to a computer over USB, power the motors and open the Serial Monitor at 115200 baud. The wheels move slightly while the motors align, then the robot waits for the serial connection.
 2. Keep the robot still while the gyroscope calibrates.
-3. Send the PID gains. They all start at 0, so the wheels stay still until you do.
+3. Send the PID gains. The motors are off while all the angle gains are 0, which is the case at startup.
 
    | Command | Sets |
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
 
-   For example, `AP1.5` sets the angle Kp to 1.5. End each command with a new line.
+   For example, `AP1.5` sets the angle Kp to 1.5. End each command with a new line. To stop the motors, set the angle gains back to 0.
 4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1` in landscape mode. The left stick moves the robot forward and backward.
 
 ## Tests
