@@ -69,7 +69,7 @@ static void set_gains(PID &pid, double &output, double Kp, double Ki, double Kd)
 }
 
 static void apply_gains() {
-  set_gains(anglePID, angle_output, Kp_angle, Ki_angle, Kd_angle);
+  set_gains(anglePID, angle_output, Kp_angle, Ki_angle, 0);   // D is added in balance_update
   set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity, Kd_velocity);
 }
 
@@ -174,6 +174,7 @@ bool balance_active() {
 
 float balance_update(
     float robot_pitch,
+    float robot_pitch_rate,
     float wheel_velocity,
     float joystick_velocity
 ) {
@@ -185,5 +186,8 @@ float balance_update(
   velocityPID.Compute();
   anglePID.Compute();
 
-  return angle_output;
+  // D term from the gyro, which measures the pitch rate directly.
+  // The library would calculate it from two pitch values, which amplifies the noise.
+  double output = angle_output - Kd_angle * robot_pitch_rate;
+  return constrain(output, -angle_limit, angle_limit);
 }

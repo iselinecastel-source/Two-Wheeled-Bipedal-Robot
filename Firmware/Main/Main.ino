@@ -49,6 +49,7 @@ void loop() {
 
     float cmd = balance_update(
       imu.pitch,
+      imu.pitch_rate,
       current_wheel_speed,
       -controller.ly * JOYSTICK_MAX_SPEED   // a negative speed drives forward
     );

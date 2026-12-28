@@ -110,6 +110,7 @@ IMUData imu_read() {
 
   imu.temp = temp.temperature;
   imu.pitch = pitch_angle;
+  imu.pitch_rate = gyro_rate;
 
   return imu;
 }

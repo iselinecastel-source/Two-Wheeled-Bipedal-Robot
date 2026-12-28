@@ -22,9 +22,10 @@ bool balance_serial();
 // False after STOP, or while all the angle gains are 0
 bool balance_active();
 
-// robot_pitch in degrees, velocities in rad/s. Returns the wheel speed target [rad/s].
+// robot_pitch in degrees, robot_pitch_rate in deg/s, velocities in rad/s. Returns the wheel speed target [rad/s].
 float balance_update(
     float robot_pitch,
+    float robot_pitch_rate,
     float wheel_velocity,
     float joystick_velocity
 );
