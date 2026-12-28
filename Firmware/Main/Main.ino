@@ -60,8 +60,6 @@ void loop() {
     wheel_motor_setSpeed(cmd, cmd);
   }
 
-  // Not enabled yet: without watchdog(), the last joystick command is kept
-  // if the phone disconnects.
-  // cleanup_clients();
-  // watchdog();
+  // Releases the joystick if the phone disconnects
+  watchdog();
 }

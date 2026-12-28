@@ -134,7 +134,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 - **Gain changes are not saved.** After a restart, the gains go back to the values in `pid.cpp`.
 - **The robot needs a computer to start**, because it waits for the USB serial connection.
-- **The connection-loss protection is off.** `watchdog()` exists but is not called, so the last joystick command stays active if the phone disconnects.
+- **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
 - **No steering yet.** Both wheels receive the same command.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 
@@ -146,7 +146,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] CAN communication with the hip motors (test program)
 - [ ] Validate and tune the balance on the robot
 - [ ] Start without a computer, with saved gains
-- [ ] Stop safely when the phone disconnects
+- [x] Release the joystick when the phone disconnects
 - [ ] Steering
 - [ ] Hip motors in the main loop, then wheel and leg coordination
 - [ ] LQR controller, compared with the current PID

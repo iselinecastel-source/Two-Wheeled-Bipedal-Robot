@@ -563,7 +563,8 @@ void cleanup_clients() {
 
 void watchdog() {
   // If nothing was received for 500 ms, release every stick and button
-  if (controller.lastUpdate != 0 && millis() - controller.lastUpdate > 500) {
+  // (signed, because a message can arrive between the two readings of the time)
+  if (controller.lastUpdate != 0 && (long)(millis() - controller.lastUpdate) > 500) {
     controller.lx = 0; controller.ly = 0;
     controller.rx = 0; controller.ry = 0;
     controller.l2 = 0; controller.r2 = 0;
