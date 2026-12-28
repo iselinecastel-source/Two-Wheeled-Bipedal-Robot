@@ -16,13 +16,13 @@ double pitch = 0;
 
 double angle_output = 0;
 
-// All gains start at 0, so the wheels stay still until the gains
-// are sent over serial (see balance_serial).
+// The motors stay off until the START command (phone or serial)
+bool running = false;
 
-// Angle PID gains
-double Kp_angle = 0;
-double Ki_angle = 0;
-double Kd_angle = 0;
+// Angle PID gains: the robot balances and recovers from a push with these
+double Kp_angle = 8;
+double Ki_angle = 10;
+double Kd_angle = 0.1;
 
 // Velocity PID gains
 double Kp_velocity = 0;
@@ -52,10 +52,24 @@ PID velocityPID(
     DIRECT
 );
 
-void balance_init() {
+// Clears the memory of a PID. The library restarts from the last output, so it is set to 0 first.
+static void reset_pid(PID &pid, double &output) {
+  pid.SetMode(MANUAL);
+  output = 0;
+  pid.SetMode(AUTOMATIC);
+}
+
+static void apply_gains() {
   anglePID.SetTunings(Kp_angle, Ki_angle, Kd_angle);
   velocityPID.SetTunings(Kp_velocity, Ki_velocity, Kd_velocity);
 
+  // Without Ki, nothing would clear what the integral has already accumulated.
+  // Otherwise the memory is kept, so a gain can change while the robot balances.
+  if (Ki_angle == 0) reset_pid(anglePID, angle_output);
+  if (Ki_velocity == 0) reset_pid(velocityPID, desired_pitch);
+}
+
+void balance_init() {
   anglePID.SetMode(AUTOMATIC);
   anglePID.SetSampleTime(10);
   anglePID.SetOutputLimits(-angle_limit, angle_limit);
@@ -64,8 +78,11 @@ void balance_init() {
   velocityPID.SetSampleTime(100);
   velocityPID.SetOutputLimits(-velocity_limit, velocity_limit);
 
+  apply_gains();
+
   Serial.println("[BALANCE READY]");
   Serial.println("Commands:");
+  Serial.println("START, STOP");
   Serial.println("AP[value] angle Kp");
   Serial.println("AI[value] angle Ki");
   Serial.println("AD[value] angle Kd");
@@ -74,53 +91,57 @@ void balance_init() {
   Serial.println("VD[value] velocity Kd");
 }
 
-void balance_serial() {
-  if (!Serial.available())
-    return;
-
-  String command = Serial.readStringUntil('\n');
+bool balance_command(String command) {
   command.trim();
 
+  if (command == "STOP") {
+    running = false;
+    return true;
+  }
+  if (command == "START") {
+    reset_pid(anglePID, angle_output);
+    reset_pid(velocityPID, desired_pitch);
+    running = true;
+    return true;
+  }
+
   if (command.length() < 3)
-    return;
+    return false;
 
-  char loopType = command.charAt(0);   // A = angle, V = velocity
-  char gainType = command.charAt(1);   // P, I or D
-  float value = command.substring(2).toFloat();
+  double *gain;
+  if (command.startsWith("AP")) gain = &Kp_angle;
+  else if (command.startsWith("AI")) gain = &Ki_angle;
+  else if (command.startsWith("AD")) gain = &Kd_angle;
+  else if (command.startsWith("VP")) gain = &Kp_velocity;
+  else if (command.startsWith("VI")) gain = &Ki_velocity;
+  else if (command.startsWith("VD")) gain = &Kd_velocity;
+  else return false;
 
-  if (loopType == 'A') {
-    if (gainType == 'P')
-      Kp_angle = value;
-    else if (gainType == 'I')
-      Ki_angle = value;
-    else if (gainType == 'D')
-      Kd_angle = value;
+  double value = command.substring(2).toFloat();
 
-    anglePID.SetTunings(Kp_angle, Ki_angle, Kd_angle);
-  }
-  else if (loopType == 'V') {
-    if (gainType == 'P')
-      Kp_velocity = value;
-    else if (gainType == 'I')
-      Ki_velocity = value;
-    else if (gainType == 'D')
-      Kd_velocity = value;
+  // "+0.5" or "-0.5": relative change, rounded to 2 decimals
+  if (command.charAt(2) == '+' || command.charAt(2) == '-')
+    value = round((*gain + value) * 100) / 100;
 
-    velocityPID.SetTunings(Kp_velocity, Ki_velocity, Kd_velocity);
-  }
+  // The PID library refuses negative gains
+  *gain = value > 0 ? value : 0;
 
-  // Reset the PID states after a gain change
-  anglePID.SetMode(MANUAL);
-  velocityPID.SetMode(MANUAL);
+  apply_gains();
+  return true;
+}
 
-  // The PID library restarts from the last output: without this, the wheels keep their old speed
-  angle_output = 0;
-  desired_pitch = 0;
+BalanceGains balance_gains() {
+  return {Kp_angle, Ki_angle, Kd_angle, running};
+}
 
-  anglePID.SetMode(AUTOMATIC);
-  velocityPID.SetMode(AUTOMATIC);
+bool balance_serial() {
+  if (!Serial.available())
+    return false;
 
-  Serial.println("[PID UPDATE]");
+  if (!balance_command(Serial.readStringUntil('\n')))
+    return false;
+
+  Serial.println(running ? "[PID UPDATE] running" : "[PID UPDATE] stopped, send START");
 
   Serial.print("Angle PID: ");
   Serial.print(Kp_angle);
@@ -135,10 +156,12 @@ void balance_serial() {
   Serial.print(Ki_velocity);
   Serial.print(" ");
   Serial.println(Kd_velocity);
+
+  return true;
 }
 
 bool balance_active() {
-  return Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0;
+  return running && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
 }
 
 float balance_update(

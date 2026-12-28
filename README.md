@@ -107,15 +107,15 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 1. Connect the robot to a computer over USB, power the motors and open the Serial Monitor at 115200 baud. The wheels move slightly while the motors align, then the robot waits for the serial connection.
 2. Keep the robot still while the gyroscope calibrates.
-3. Send the PID gains. The motors are off while all the angle gains are 0, which is the case at startup.
+3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
    | Command | Sets |
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
 
-   For example, `AP1.5` sets the angle Kp to 1.5. End each command with a new line. To stop the motors, set the angle gains back to 0.
-4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1` in landscape mode. The left stick moves the robot forward and backward.
+   For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward.
 
 ## Tests
 
@@ -132,7 +132,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 ## Known limitations
 
-- **PID gains are not saved.** They have to be sent again after every restart.
+- **Gain changes are not saved.** After a restart, the gains go back to the values in `pid.cpp`.
 - **The robot needs a computer to start**, because it waits for the USB serial connection.
 - **The connection-loss protection is off.** `watchdog()` exists but is not called, so the last joystick command stays active if the phone disconnects.
 - **No steering yet.** Both wheels receive the same command.

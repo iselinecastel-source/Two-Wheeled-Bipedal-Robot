@@ -14,6 +14,10 @@ AsyncWebSocket ws("/ws");
 
 ControllerState controller;
 
+// The web server runs in its own task. Commands go through a queue, so that only loop() changes the gains.
+static QueueHandle_t commands = xQueueCreate(8, COMMAND_SIZE);
+static volatile bool phone_connected = false;
+
 // ==================== WEB PAGE (HTML + CSS + JS) ====================
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
@@ -27,9 +31,36 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     html, body { height:100%; overflow:hidden; background:#0d1117; }
     body { color:#e6edf3; font-family:'Segoe UI',sans-serif; display:flex; flex-direction:column; }
 
+    #topBar {
+      position:fixed; top:6px; left:50%; transform:translateX(-50%); z-index:30;
+      display:flex; align-items:center; gap:10px;
+    }
+    #topBar button {
+      min-width:84px; height:38px; border-radius:8px; border:2px solid #30363d;
+      background:#21262d; color:#e6edf3; font-size:14px; font-weight:bold;
+    }
+    #runBtn { background:#1a7f37 !important; }
+    #runBtn.running { background:#b62324 !important; }
+    #topBar button:disabled { opacity:0.35; }
+
+    /* ---- Reglage des gains ---- */
+    #gainsPanel {
+      display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:56px 16px 12px;
+      flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    }
+    #gainsPanel.open { display:flex; }
+    .gain-row { display:flex; align-items:center; gap:14px; }
+    .gain-name { width:34px; font-size:20px; font-weight:bold; color:#8b949e; }
+    .gain-value { width:92px; text-align:center; font-size:30px; font-weight:bold; font-variant-numeric:tabular-nums; }
+    .gain-btn {
+      width:84px; height:64px; border-radius:12px; border:2px solid #30363d;
+      background:#21262d; color:#e6edf3; font-size:17px; font-weight:bold;
+    }
+    .gain-btn:active { background:#388bfd; }
+    .gain-btn:disabled { opacity:0.35; }
+
     #status {
-      position:fixed; top:6px; left:50%; transform:translateX(-50%);
-      font-size:11px; padding:4px 12px; border-radius:20px; background:#21262d; z-index:10;
+      font-size:11px; padding:4px 12px; border-radius:20px; background:#21262d; white-space:nowrap;
     }
     #status.connected { background:#1a7f37; }
     #status.disconnected { background:#8b1a1a; }
@@ -129,7 +160,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   </style>
 </head>
 <body>
-  <div id="status" class="disconnected">Connexion...</div>
+  <div id="topBar">
+    <button id="gainsBtn">Gains</button>
+    <div id="status" class="disconnected">Connexion...</div>
+    <button id="runBtn" disabled>START</button>
+  </div>
+
+  <div id="gainsPanel"></div>
 
   <div id="rotateWarning">
     <div class="icon">&#128241;&#8635;</div>
@@ -200,14 +237,58 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   let ws;
   function connect() {
     ws = new WebSocket(`ws://${location.hostname}/ws`);
+    ws.onmessage = e => showGains(JSON.parse(e.data));
     ws.onopen = () => { statusEl.textContent = "Connecte"; statusEl.className = "connected"; };
     ws.onclose = () => {
       statusEl.textContent = "Deconnecte - reconnexion...";
       statusEl.className = "disconnected";
+      showGains(null);
       setTimeout(connect, 1000);
     };
     ws.onerror = () => ws.close();
   }
+
+  // ==================== GAINS ====================
+  const gainsPanel = document.getElementById('gainsPanel');
+  const gainsBtn = document.getElementById('gainsBtn');
+  const runBtn = document.getElementById('runBtn');
+  const GAIN_STEPS = { AP:0.5, AI:1, AD:0.02 };
+  const gainValues = {};
+
+  function sendCommand(command) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ command }));
+  }
+
+  for (const [name, step] of Object.entries(GAIN_STEPS)) {
+    const row = document.createElement('div');
+    row.className = 'gain-row';
+    row.innerHTML = `<span class="gain-name">${name}</span>
+      <button class="gain-btn" disabled>&minus; ${step}</button>
+      <span class="gain-value">-</span>
+      <button class="gain-btn" disabled>+ ${step}</button>`;
+    const [minus, plus] = row.querySelectorAll('button');
+    minus.addEventListener('pointerdown', () => sendCommand(`${name}-${step}`));
+    plus.addEventListener('pointerdown', () => sendCommand(`${name}+${step}`));
+    gainValues[name] = row.querySelector('.gain-value');
+    gainsPanel.appendChild(row);
+  }
+
+  // Shows what the robot really uses, null when it is not connected
+  function showGains(gains) {
+    for (const name in GAIN_STEPS)
+      gainValues[name].textContent = gains ? +gains[name].toFixed(2) : '-';
+    gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
+    runBtn.disabled = !gains;
+    const running = !!gains && gains.running;
+    runBtn.textContent = running ? 'STOP' : 'START';
+    runBtn.classList.toggle('running', running);
+  }
+
+  runBtn.addEventListener('pointerdown', () => sendCommand(runBtn.textContent));
+  gainsBtn.addEventListener('pointerdown', () => {
+    gainsBtn.textContent = gainsPanel.classList.toggle('open') ? 'Manette' : 'Gains';
+  });
+
   connect();
 
   function sendState() {
@@ -349,6 +430,14 @@ void handleMessage(char* json) {
     Serial.println(err.c_str());
   }
 
+  // Message from the gains section, not from the gamepad
+  if (doc["command"].is<const char*>()) {
+    char command[COMMAND_SIZE];
+    strlcpy(command, doc["command"], COMMAND_SIZE);
+    xQueueSend(commands, command, 0);
+    return;
+  }
+
   controller.lx = doc["lx"] | 0.0;
   controller.ly = doc["ly"] | 0.0;
   controller.rx = doc["rx"] | 0.0;
@@ -382,6 +471,7 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
                AwsEventType type, void *arg, uint8_t *data, size_t len) {
 
   if (type == WS_EVT_CONNECT) {
+    phone_connected = true;
     Serial.printf("[WS] Client connecte, IP: %s\n", client->remoteIP().toString().c_str());
   } else if (type == WS_EVT_DISCONNECT) {
     Serial.println("[WS] Client deconnecte");
@@ -426,6 +516,29 @@ void web_controller_init(bool verbose) {
       Serial.println(">>> Serveur demarre. Connecte-toi au WiFi puis ouvre http://192.168.4.1 EN MODE PAYSAGE\n");
       delay(5000);
     }
+}
+
+bool web_controller_command(char *command) {
+  return xQueueReceive(commands, command, 0) == pdTRUE;
+}
+
+bool web_controller_connected() {
+  if (!phone_connected)
+    return false;
+  phone_connected = false;
+  return true;
+}
+
+void web_controller_send_gains(BalanceGains gains) {
+  JsonDocument doc;
+  doc["AP"] = gains.Kp;
+  doc["AI"] = gains.Ki;
+  doc["AD"] = gains.Kd;
+  doc["running"] = gains.running;
+
+  String json;
+  serializeJson(doc, json);
+  ws.textAll(json);
 }
 
 void cleanup_clients() {

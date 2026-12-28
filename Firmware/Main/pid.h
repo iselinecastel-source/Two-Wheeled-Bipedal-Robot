@@ -1,11 +1,24 @@
 #pragma once
 
+struct BalanceGains {
+  double Kp, Ki, Kd;   // angle loop
+  bool running;        // false: motors off
+};
+
 void balance_init();
 
-// Reads PID tuning commands from the serial port
-void balance_serial();
+// Applies one command. Returns false if it is not valid.
+//   AP8     sets a gain (AP, AI, AD, VP, VI, VD)
+//   AP+0.5  changes it by this amount
+//   START, STOP
+bool balance_command(String command);
 
-// False while all the angle gains are 0
+BalanceGains balance_gains();
+
+// Reads a command from the serial port. Returns true if one was applied.
+bool balance_serial();
+
+// False after STOP, or while all the angle gains are 0
 bool balance_active();
 
 // robot_pitch in degrees, velocities in rad/s. Returns the wheel speed target [rad/s].

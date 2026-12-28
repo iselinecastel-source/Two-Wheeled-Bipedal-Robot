@@ -29,8 +29,14 @@ void loop() {
   // FOC must run as fast as possible
   wheel_motor_move();
 
-  // PID tuning commands
-  balance_serial();
+  // START, STOP and gain changes, from the serial port or the phone
+  bool changed = balance_serial();
+  char command[COMMAND_SIZE];
+  if (web_controller_command(command))
+    changed |= balance_command(command);
+
+  if (changed || web_controller_connected())
+    web_controller_send_gains(balance_gains());
 
   static uint32_t lastBalance = 0;
 
@@ -46,7 +52,7 @@ void loop() {
       controller.ly * JOYSTICK_MAX_SPEED
     );
 
-    // With all the angle gains at 0, the motors are off. A speed target of 0 would
+    // When stopped, the motors are off. A speed target of 0 would
     // still make them push, draw current and heat up.
     wheel_motor_enable(balance_active());
 
