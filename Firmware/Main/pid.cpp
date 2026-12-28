@@ -42,6 +42,7 @@ PID anglePID(
     DIRECT
 );
 
+// REVERSE: when the robot rolls one way, it must lean the other way to slow down
 PID velocityPID(
     &measured_velocity,
     &desired_pitch,
@@ -49,7 +50,7 @@ PID velocityPID(
     Kp_velocity,
     Ki_velocity,
     Kd_velocity,
-    DIRECT
+    REVERSE
 );
 
 // Clears the memory of a PID. The library restarts from the last output, so it is set to 0 first.
@@ -59,14 +60,17 @@ static void reset_pid(PID &pid, double &output) {
   pid.SetMode(AUTOMATIC);
 }
 
-static void apply_gains() {
-  anglePID.SetTunings(Kp_angle, Ki_angle, Kd_angle);
-  velocityPID.SetTunings(Kp_velocity, Ki_velocity, Kd_velocity);
+// Keeps the memory of the PID, so a gain can change while the robot balances.
+// Exception: when Ki goes to 0, nothing else would clear what the integral has accumulated.
+static void set_gains(PID &pid, double &output, double Kp, double Ki, double Kd) {
+  bool clear_integral = Ki == 0 && pid.GetKi() != 0;
+  pid.SetTunings(Kp, Ki, Kd);
+  if (clear_integral) reset_pid(pid, output);
+}
 
-  // Without Ki, nothing would clear what the integral has already accumulated.
-  // Otherwise the memory is kept, so a gain can change while the robot balances.
-  if (Ki_angle == 0) reset_pid(anglePID, angle_output);
-  if (Ki_velocity == 0) reset_pid(velocityPID, desired_pitch);
+static void apply_gains() {
+  set_gains(anglePID, angle_output, Kp_angle, Ki_angle, Kd_angle);
+  set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity, Kd_velocity);
 }
 
 void balance_init() {
@@ -131,7 +135,11 @@ bool balance_command(String command) {
 }
 
 BalanceGains balance_gains() {
-  return {Kp_angle, Ki_angle, Kd_angle, running};
+  return {
+    Kp_angle, Ki_angle, Kd_angle,
+    Kp_velocity, Ki_velocity, Kd_velocity,
+    running
+  };
 }
 
 bool balance_serial() {

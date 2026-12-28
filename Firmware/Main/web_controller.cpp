@@ -45,15 +45,17 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
     /* ---- Reglage des gains ---- */
     #gainsPanel {
-      display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:56px 16px 12px;
-      flex-direction:column; align-items:center; justify-content:center; gap:14px;
+      display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:56px 12px 12px;
+      align-items:center; justify-content:center; gap:28px;
     }
     #gainsPanel.open { display:flex; }
-    .gain-row { display:flex; align-items:center; gap:14px; }
-    .gain-name { width:34px; font-size:20px; font-weight:bold; color:#8b949e; }
-    .gain-value { width:92px; text-align:center; font-size:30px; font-weight:bold; font-variant-numeric:tabular-nums; }
+    .gain-group { display:flex; flex-direction:column; gap:10px; }
+    .gain-title { text-align:center; font-size:14px; color:#8b949e; }
+    .gain-row { display:flex; align-items:center; gap:8px; }
+    .gain-name { width:30px; font-size:18px; font-weight:bold; color:#8b949e; }
+    .gain-value { width:76px; text-align:center; font-size:26px; font-weight:bold; font-variant-numeric:tabular-nums; }
     .gain-btn {
-      width:84px; height:64px; border-radius:12px; border:2px solid #30363d;
+      width:76px; height:58px; border-radius:12px; border:2px solid #30363d;
       background:#21262d; color:#e6edf3; font-size:17px; font-weight:bold;
     }
     .gain-btn:active { background:#388bfd; }
@@ -156,6 +158,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     @media (orientation: portrait) {
       .controller-layout { display:none; }
       #rotateWarning { display:flex; }
+      #gainsPanel { flex-direction:column; }
     }
   </style>
 </head>
@@ -252,30 +255,40 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const gainsPanel = document.getElementById('gainsPanel');
   const gainsBtn = document.getElementById('gainsBtn');
   const runBtn = document.getElementById('runBtn');
-  const GAIN_STEPS = { AP:0.5, AI:1, AD:0.02 };
+  const GAIN_GROUPS = {
+    'Angle': { AP:0.5, AI:1, AD:0.02 },
+    'Vitesse': { VP:0.05, VI:0.05, VD:0.01 }
+  };
   const gainValues = {};
 
   function sendCommand(command) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ command }));
   }
 
-  for (const [name, step] of Object.entries(GAIN_STEPS)) {
-    const row = document.createElement('div');
-    row.className = 'gain-row';
-    row.innerHTML = `<span class="gain-name">${name}</span>
-      <button class="gain-btn" disabled>&minus; ${step}</button>
-      <span class="gain-value">-</span>
-      <button class="gain-btn" disabled>+ ${step}</button>`;
-    const [minus, plus] = row.querySelectorAll('button');
-    minus.addEventListener('pointerdown', () => sendCommand(`${name}-${step}`));
-    plus.addEventListener('pointerdown', () => sendCommand(`${name}+${step}`));
-    gainValues[name] = row.querySelector('.gain-value');
-    gainsPanel.appendChild(row);
+  for (const [title, steps] of Object.entries(GAIN_GROUPS)) {
+    const group = document.createElement('div');
+    group.className = 'gain-group';
+    group.innerHTML = `<div class="gain-title">${title}</div>`;
+    gainsPanel.appendChild(group);
+
+    for (const [name, step] of Object.entries(steps)) {
+      const row = document.createElement('div');
+      row.className = 'gain-row';
+      row.innerHTML = `<span class="gain-name">${name}</span>
+        <button class="gain-btn" disabled>&minus; ${step}</button>
+        <span class="gain-value">-</span>
+        <button class="gain-btn" disabled>+ ${step}</button>`;
+      const [minus, plus] = row.querySelectorAll('button');
+      minus.addEventListener('pointerdown', () => sendCommand(`${name}-${step}`));
+      plus.addEventListener('pointerdown', () => sendCommand(`${name}+${step}`));
+      gainValues[name] = row.querySelector('.gain-value');
+      group.appendChild(row);
+    }
   }
 
   // Shows what the robot really uses, null when it is not connected
   function showGains(gains) {
-    for (const name in GAIN_STEPS)
+    for (const name in gainValues)
       gainValues[name].textContent = gains ? +gains[name].toFixed(2) : '-';
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
     runBtn.disabled = !gains;
@@ -531,9 +544,12 @@ bool web_controller_connected() {
 
 void web_controller_send_gains(BalanceGains gains) {
   JsonDocument doc;
-  doc["AP"] = gains.Kp;
-  doc["AI"] = gains.Ki;
-  doc["AD"] = gains.Kd;
+  doc["AP"] = gains.Kp_angle;
+  doc["AI"] = gains.Ki_angle;
+  doc["AD"] = gains.Kd_angle;
+  doc["VP"] = gains.Kp_velocity;
+  doc["VI"] = gains.Ki_velocity;
+  doc["VD"] = gains.Kd_velocity;
   doc["running"] = gains.running;
 
   String json;

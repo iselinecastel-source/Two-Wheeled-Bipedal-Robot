@@ -1,8 +1,9 @@
 #pragma once
 
 struct BalanceGains {
-  double Kp, Ki, Kd;   // angle loop
-  bool running;        // false: motors off
+  double Kp_angle, Ki_angle, Kd_angle;
+  double Kp_velocity, Ki_velocity, Kd_velocity;
+  bool running;   // false: motors off
 };
 
 void balance_init();
