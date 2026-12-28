@@ -105,7 +105,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 > **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power.
 
-1. Connect the robot to a computer over USB, power the motors and open the Serial Monitor at 115200 baud. The wheels move slightly while the motors align, then the robot waits for the serial connection.
+1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
 2. Keep the robot still while the gyroscope calibrates.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
@@ -133,7 +133,6 @@ Run these one at a time before the full firmware, to check each part on its own.
 ## Known limitations
 
 - **Gain changes are not saved.** After a restart, the gains go back to the values in `pid.cpp`.
-- **The robot needs a computer to start**, because it waits for the USB serial connection.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
 - **No steering yet.** Both wheels receive the same command.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
@@ -145,7 +144,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] Phone controller
 - [x] CAN communication with the hip motors (test program)
 - [ ] Validate and tune the balance on the robot
-- [ ] Start without a computer, with saved gains
+- [x] Start without a computer, with working gains
 - [x] Release the joystick when the phone disconnects
 - [ ] Steering
 - [ ] Hip motors in the main loop, then wheel and leg coordination

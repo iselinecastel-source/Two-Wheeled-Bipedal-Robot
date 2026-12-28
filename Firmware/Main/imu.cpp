@@ -30,8 +30,9 @@ void imu_init(bool verbose) {
     Serial.println("Initializing IMU...");
   }
 
-  // Blocks until a computer opens the USB serial port
-  while (!Serial) {
+  // Gives a computer 3 s to open the serial port, then starts without it
+  uint32_t start = millis();
+  while (!Serial && millis() - start < 3000) {
     delay(10);
   }
 

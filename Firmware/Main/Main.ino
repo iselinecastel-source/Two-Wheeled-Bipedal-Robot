@@ -20,7 +20,7 @@ void setup() {
   Serial.begin(115200);
 
   wheel_motor_init();
-  imu_init(false);          // waits for the USB serial port, then calibrates the gyro
+  imu_init(false);          // calibrates the gyro: keep the robot still
   balance_init();
   web_controller_init(false);
 }
