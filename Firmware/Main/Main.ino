@@ -16,6 +16,7 @@ const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from 
 
 IMUData imu;
 float current_wheel_speed;
+RobotStatus status;
 
 void setup() {
   Serial.begin(115200);
@@ -39,21 +40,21 @@ void loop() {
   if (web_controller_command(command))
     changed |= balance_command(command);
 
-  // Without the hips, the legs would give way: no START, and STOP if it happens while balancing
-  bool hips_ok = hip_motor_holding();
-  if (!hips_ok && balance_gains().running) {
+  // Without the hips, the legs would give way. Without a wheel, the robot cannot balance.
+  // No START, and STOP if it happens while balancing.
+  bool was_ready = status.ready();
+  status.hips_ok = hip_motor_holding();
+  status.wheel1_ok = wheel_motor_ready(1);
+  status.wheel2_ok = wheel_motor_ready(2);
+  if (!status.ready() && balance_gains().running)
     balance_command("STOP");
-    changed = true;
-  }
 
-  static bool hips_were_ok = false;
-  if (hips_ok != hips_were_ok) {
-    hips_were_ok = hips_ok;
-    changed = true;
+  // The phone gets every change at once, and the measurements twice per second
+  static uint32_t last_status = 0;
+  if (changed || status.ready() != was_ready || web_controller_connected() || millis() - last_status >= 500) {
+    last_status = millis();
+    web_controller_send_status(balance_gains(), status);
   }
-
-  if (web_controller_connected() || changed)
-    web_controller_send_gains(balance_gains(), hips_ok);
 
   static uint32_t lastBalance = micros();   // not 0: no catching up on the startup time
 
@@ -63,7 +64,10 @@ void loop() {
     imu = imu_read();
     current_wheel_speed = wheel_speed();
 
-    float cmd = balance_update(
+    status.pitch = imu.pitch;
+    status.wheel_speed = current_wheel_speed;
+
+    float cmd = status.command = balance_update(
       imu.pitch,
       imu.pitch_rate,
       current_wheel_speed,

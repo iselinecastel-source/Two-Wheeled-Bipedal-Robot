@@ -152,7 +152,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
     #debug {
       position:fixed; bottom:2px; left:50%; transform:translateX(-50%);
-      font-size:9px; color:#8b949e; text-align:center; z-index:10; white-space:nowrap;
+      font-size:11px; color:#8b949e; text-align:center; z-index:30; white-space:nowrap;
     }
 
     @media (orientation: portrait) {
@@ -291,11 +291,19 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     for (const name in gainValues)
       gainValues[name].textContent = gains ? +gains[name].toFixed(2) : '-';
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
-    runBtn.disabled = !gains || !gains.hips;
+    const problems = [];
+    if (gains && !gains.wheel1) problems.push('Roue 1');
+    if (gains && !gains.wheel2) problems.push('Roue 2');
+    if (gains && !gains.hips) problems.push('Hanches');
+    runBtn.disabled = !gains || problems.length > 0;
     const running = !!gains && gains.running;
     runBtn.textContent = running ? 'STOP' : 'START';
-    if (gains) statusEl.textContent = gains.hips ? 'Connecte' : 'Hanches pas pretes';
-    if (gains) statusEl.className = gains.hips ? 'connected' : 'disconnected';
+    if (gains) {
+      statusEl.textContent = problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
+      statusEl.className = problems.length ? 'disconnected' : 'connected';
+      const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
+      debugEl.textContent = `Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s`;
+    }
     runBtn.classList.toggle('running', running);
   }
 
@@ -310,8 +318,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(state));
     }
-    debugEl.textContent =
-      `LX:${state.lx.toFixed(2)} LY:${state.ly.toFixed(2)} RX:${state.rx.toFixed(2)} RY:${state.ry.toFixed(2)} L2:${state.l2} R2:${state.r2}`;
   }
   setInterval(sendState, 50); // 20Hz
 
@@ -544,7 +550,7 @@ bool web_controller_connected() {
   return true;
 }
 
-void web_controller_send_gains(BalanceGains gains, bool hips_ok) {
+void web_controller_send_status(const BalanceGains &gains, const RobotStatus &status) {
   JsonDocument doc;
   doc["AP"] = gains.Kp_angle;
   doc["AI"] = gains.Ki_angle;
@@ -553,7 +559,12 @@ void web_controller_send_gains(BalanceGains gains, bool hips_ok) {
   doc["VI"] = gains.Ki_velocity;
   doc["VD"] = gains.Kd_velocity;
   doc["running"] = gains.running;
-  doc["hips"] = hips_ok;
+  doc["wheel1"] = status.wheel1_ok;
+  doc["wheel2"] = status.wheel2_ok;
+  doc["hips"] = status.hips_ok;
+  doc["pitch"] = status.pitch;
+  doc["speed"] = status.wheel_speed;
+  doc["command"] = status.command;
 
   String json;
   serializeJson(doc, json);

@@ -11,4 +11,4 @@ extern ControllerState controller;
 const int COMMAND_SIZE = 16;
 bool web_controller_command(char *command);          // next command from the phone, false if none
 bool web_controller_connected();                     // true once after a phone connects
-void web_controller_send_gains(BalanceGains gains, bool hips_ok);  // updates what the phone shows
+void web_controller_send_status(const BalanceGains &gains, const RobotStatus &status);  // updates what the phone shows

@@ -3,6 +3,9 @@
 
 void wheel_motor_init();
 
+// False if this wheel (1 or 2) failed its alignment at startup
+bool wheel_motor_ready(int wheel);
+
 // Runs the FOC and velocity loops: call it as often as possible
 void wheel_motor_move();
 

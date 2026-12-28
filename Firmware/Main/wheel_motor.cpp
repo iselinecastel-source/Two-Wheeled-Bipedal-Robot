@@ -26,8 +26,24 @@ BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
 MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, 4);
 MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, 15);
 
-bool motors_ready = false;
-bool motors_on = false;
+static bool wheel1_ok = false;
+static bool wheel2_ok = false;
+static bool motors_on = false;
+
+// Aligns the encoder with the motor (the wheel moves slightly).
+// With too much friction the wheel does not move and this fails, so each try pushes a bit harder.
+static bool align(BLDCMotor &motor) {
+  if (!motor.init())
+    return false;
+
+  for (float voltage = 3; voltage <= 5; voltage += 1) {
+    motor.voltage_sensor_align = voltage;   // [V]
+    motor.enable();                         // a failed try turns the driver off
+    if (motor.initFOC())
+      return true;
+  }
+  return false;
+}
 
 void wheel_motor_init() {
   SPI.begin(6, 7, 5);   // SCK, MISO, MOSI
@@ -46,15 +62,8 @@ void wheel_motor_init() {
   driver.voltage_limit = 12;    // [V]
   driver2.voltage_limit = 12;
 
-  if (!driver.init()) {
-    Serial.println("Driver init failed for motor 1!");
-    return;
-  }
-
-  if (!driver2.init()) {
-    Serial.println("Driver init failed for motor 2!");
-    return;
-  }
+  bool driver1_ok = driver.init();
+  bool driver2_ok = driver2.init();
 
   motor.linkDriver(&driver);
   motor2.linkDriver(&driver2);
@@ -63,8 +72,6 @@ void wheel_motor_init() {
   // Low limit on purpose: a blocked motor turns almost all its power into heat
   motor.voltage_limit = 6;           // [V]
   motor2.voltage_limit = 6;
-  motor.voltage_sensor_align = 3;    // [V]
-  motor2.voltage_sensor_align = 3;
   // [A] Not applied by SimpleFOC in voltage mode, the default torque mode used here
   motor.current_limit = 1;
   motor2.current_limit = 1;
@@ -72,33 +79,22 @@ void wheel_motor_init() {
   motor.controller = MotionControlType::velocity;
   motor2.controller = MotionControlType::velocity;
 
-  // Align the sensors and start FOC (the wheels move slightly here)
-  if (!motor.init()) {
-    Serial.println("Motor init failed for motor 1!");
-    return;
-  }
-  if (!motor.initFOC()) {
-    Serial.println("FOC init failed for motor 1!");
-    return;
-  }
+  wheel1_ok = driver1_ok && align(motor);
+  wheel2_ok = driver2_ok && align(motor2);
 
-  if (!motor2.init()) {
-    Serial.println("Motor init failed for motor 2!");
-    return;
-  }
-  if (!motor2.initFOC()) {
-    Serial.println("FOC init failed for motor 2!");
-    return;
-  }
-
-  motors_ready = true;
-  motors_on = true;
+  // Off until START. With only one wheel ready, both stay off.
+  if (driver1_ok) motor.disable();
+  if (driver2_ok) motor2.disable();
 
   _delay(1000);
 }
 
+bool wheel_motor_ready(int wheel) {
+  return wheel == 1 ? wheel1_ok : wheel2_ok;
+}
+
 void wheel_motor_enable(bool on) {
-  if (!motors_ready || on == motors_on)
+  if (!wheel1_ok || !wheel2_ok || on == motors_on)
     return;
 
   if (on) {

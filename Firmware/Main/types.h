@@ -9,6 +9,16 @@ struct IMUData {
   float pitch_rate;   // from the gyro, without its offset [deg/s]
 };
 
+// Shown on the phone
+struct RobotStatus {
+  bool wheel1_ok, wheel2_ok, hips_ok;
+  float pitch;         // [deg]
+  float wheel_speed;   // average of the two wheels [rad/s]
+  float command;       // speed asked by the balance loops [rad/s]
+
+  bool ready() const { return wheel1_ok && wheel2_ok && hips_ok; }
+};
+
 struct ControllerState {
   float lx = 0, ly = 0;        // left stick (L3), -1.0 to 1.0
   float rx = 0, ry = 0;        // right stick (R3), -1.0 to 1.0
