@@ -4,7 +4,7 @@ Firmware for a self-balancing robot with two wheels and articulated legs, built 
 
 <!-- Add a photo or a GIF of the robot here -->
 
-**Status: experimental prototype, work in progress.** The firmware runs the wheels, the IMU, the balance controller and the phone controller. The hip motors have their own test program and are not part of the balance loop yet.
+**Status: experimental prototype, work in progress.** The firmware runs the wheels, the IMU, the balance controller and the phone controller. The hip motors only hold the legs in place: changing the height comes next.
 
 ## How it works
 
@@ -63,7 +63,7 @@ Firmware/Main/          Main firmware
   pid.*                 Balance controller and serial tuning
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
-  hip_motor.*           Hip motors (ODrive over CAN), not called yet
+  hip_motor.*           Hip motors (ODrive over CAN): hold the legs
   types.h               Shared data structures
 Tests/                  One independent program per component
 platformio.ini          PlatformIO settings
@@ -106,7 +106,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 > **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power. `SUPPLY_VOLTAGE` in `wheel_motor.cpp` and in the wheel tests must match the power supply: with a higher real voltage, the motors get more than the limits set in the code.
 
 1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
-2. Keep the robot still while the gyroscope calibrates.
+2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if the hips do not answer.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
    | Command | Sets |
@@ -146,7 +146,8 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] Start without a computer, with working gains
 - [x] Release the joystick when the phone disconnects
 - [x] Steering
-- [ ] Hip motors in the main loop, then wheel and leg coordination
+- [x] Hip motors hold the legs while balancing
+- [ ] Change the height, then wheel and leg coordination
 - [ ] LQR controller, compared with the current PID
 
 ## Authors

@@ -291,9 +291,11 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     for (const name in gainValues)
       gainValues[name].textContent = gains ? +gains[name].toFixed(2) : '-';
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
-    runBtn.disabled = !gains;
+    runBtn.disabled = !gains || !gains.hips;
     const running = !!gains && gains.running;
     runBtn.textContent = running ? 'STOP' : 'START';
+    if (gains) statusEl.textContent = gains.hips ? 'Connecte' : 'Hanches pas pretes';
+    if (gains) statusEl.className = gains.hips ? 'connected' : 'disconnected';
     runBtn.classList.toggle('running', running);
   }
 
@@ -542,7 +544,7 @@ bool web_controller_connected() {
   return true;
 }
 
-void web_controller_send_gains(BalanceGains gains) {
+void web_controller_send_gains(BalanceGains gains, bool hips_ok) {
   JsonDocument doc;
   doc["AP"] = gains.Kp_angle;
   doc["AI"] = gains.Ki_angle;
@@ -551,6 +553,7 @@ void web_controller_send_gains(BalanceGains gains) {
   doc["VI"] = gains.Ki_velocity;
   doc["VD"] = gains.Kd_velocity;
   doc["running"] = gains.running;
+  doc["hips"] = hips_ok;
 
   String json;
   serializeJson(doc, json);

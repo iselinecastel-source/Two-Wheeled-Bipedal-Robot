@@ -1,5 +1,4 @@
 // Hip motors: two ODrive controllers on the CAN bus. Holds the position read at startup.
-// Not called from Main.ino yet.
 //
 // Based on the CAN example of the ODriveArduino library (MIT License, ODrive Robotics Inc.),
 // reduced to the ESP32 TWAI interface.
@@ -96,17 +95,29 @@ void onCanMessage(const CanMsg& msg) {
   }
 }
 
-void hip_motor_init() {
+static float hold_position0;
+static float hold_position1;
+static bool holding = false;
 
-  // Wait for up to 3 seconds for the serial port to be opened on the PC side.
-  // If no PC connects, continue anyway.
-  for (int i = 0; i < 30 && !Serial; ++i) {
-    delay(100);
+// Reads the CAN messages until the condition is true. Returns false after the timeout.
+template <typename Condition>
+static bool wait_until(Condition condition, uint32_t timeout_ms) {
+  uint32_t start = millis();
+  while (!condition()) {
+    if (millis() - start > timeout_ms)
+      return false;
+    pumpEvents(can_intf);
+    delay(1);
   }
-  delay(200);
+  return true;
+}
 
-  Serial.println("Starting ODriveCAN demo");
+static bool closed_loop() {
+  return odrv0_user_data.last_heartbeat.Axis_State == ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL &&
+         odrv1_user_data.last_heartbeat.Axis_State == ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL;
+}
 
+bool hip_motor_init() {
   // Register callbacks for the heartbeat and encoder feedback messages
   odrv0.onFeedback(onFeedback, &odrv0_user_data);
   odrv0.onStatus(onHeartbeat, &odrv0_user_data);
@@ -114,91 +125,62 @@ void hip_motor_init() {
   odrv1.onFeedback(onFeedback, &odrv1_user_data);
   odrv1.onStatus(onHeartbeat, &odrv1_user_data);
 
-  // Configure and start the CAN bus
   if (!setupCan()) {
-    Serial.println("CAN failed to initialize: reset required");
-    while (true); // spin indefinitely
+    Serial.println("Hip motors: CAN failed to start");
+    return false;
   }
 
-  Serial.println("Waiting for ODrive...");
-  while (
-      !odrv0_user_data.received_heartbeat ||
-      !odrv1_user_data.received_heartbeat
-  ) {
-      pumpEvents(can_intf);
+  if (!wait_until([] { return odrv0_user_data.received_heartbeat && odrv1_user_data.received_heartbeat; }, 5000)) {
+    Serial.printf("Hip motors: no answer from%s%s\n",
+                  odrv0_user_data.received_heartbeat ? "" : " 1",
+                  odrv1_user_data.received_heartbeat ? "" : " 2");
+    return false;
   }
 
-  Serial.println("found ODrive");
-
-  // request bus voltage and current (1sec timeout)
-  Serial.println("attempting to read bus voltage and current");
-  Get_Bus_Voltage_Current_msg_t vbus;
-  if (!odrv0.request(vbus, 1000)) {
-    Serial.println("vbus request failed!");
-    while (true); // spin indefinitely
+  // Closed loop control, a few tries
+  for (int i = 0; i < 20 && !closed_loop(); ++i) {
+    odrv0.clearErrors();
+    odrv1.clearErrors();
+    delay(1);
+    odrv0.setState(ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL);
+    odrv1.setState(ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL);
+    wait_until(closed_loop, 150);
+  }
+  if (!closed_loop()) {
+    Serial.println("Hip motors: closed loop control refused");
+    return false;
   }
 
-  Serial.print("DC voltage [V]: ");
-  Serial.println(vbus.Bus_Voltage);
-  Serial.print("DC current [A]: ");
-  Serial.println(vbus.Bus_Current);
-
-  Serial.println("Enabling closed loop control...");
-  while (
-      odrv0_user_data.last_heartbeat.Axis_State != ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL ||
-      odrv1_user_data.last_heartbeat.Axis_State != ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL
-  ) {
-
-      odrv0.clearErrors();
-      odrv1.clearErrors();
-
-      delay(1);
-
-      odrv0.setState(ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL);
-      odrv1.setState(ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL);
-
-      for (int i = 0; i < 15; ++i) {
-          delay(10);
-          pumpEvents(can_intf);
-      }
+  // Hold the current position
+  odrv0_user_data.received_feedback = false;
+  odrv1_user_data.received_feedback = false;
+  if (!wait_until([] { return odrv0_user_data.received_feedback && odrv1_user_data.received_feedback; }, 1000)) {
+    Serial.println("Hip motors: no position received");
+    return false;
   }
+  hold_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
+  hold_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
+  holding = true;
 
-  Serial.println("ODrive running!");
+  Serial.println("Hip motors: holding");
+  return true;
 }
 
 void hip_motor_move() {
+  if (!holding)
+    return;
+
   pumpEvents(can_intf);
 
-  static bool locked = false;
-  static float hold0 = 0;
-  static float hold1 = 0;
-
-  // Capture the current position once
-  if (!locked && odrv0_user_data.received_feedback && odrv1_user_data.received_feedback) {
-
-    hold0 = odrv0_user_data.last_feedback.Pos_Estimate;
-    hold1 = odrv1_user_data.last_feedback.Pos_Estimate;
-
-    locked = true;
+  // 100 Hz. Sending does not wait, so it does not slow the wheels down.
+  static uint32_t last_send = 0;
+  if (millis() - last_send >= 10) {
+    last_send = millis();
+    odrv0.setPosition(hold_position0);
+    odrv1.setPosition(hold_position1);
   }
+}
 
-  // Hold that position
-  if (locked) {
-    odrv0.setPosition(hold0);
-    odrv1.setPosition(hold1);
-  }
-
-  // Print the feedback
-  if (odrv0_user_data.received_feedback) {
-    odrv0_user_data.received_feedback = false;
-    Serial.print("M1:");
-    Serial.print(odrv0_user_data.last_feedback.Pos_Estimate);
-    Serial.print(",");
-  }
-
-  if (odrv1_user_data.received_feedback) {
-    odrv1_user_data.received_feedback = false;
-    Serial.print("M2:");
-    Serial.println(odrv1_user_data.last_feedback.Pos_Estimate);
-  }
+bool hip_motor_holding() {
+  return holding && closed_loop();
 }

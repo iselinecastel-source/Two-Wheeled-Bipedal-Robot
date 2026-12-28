@@ -1,7 +1,7 @@
 // Two-wheeled bipedal robot: main firmware (ESP32-S3).
 //
 // The FOC loop runs on every pass of loop(). The balance loop runs every 10 ms (100 Hz).
-// The hip motor code (hip_motor.cpp) is not called from here yet.
+// The hip motors hold the position the legs have at startup.
 
 #include <Arduino.h>
 #include "imu.h"
@@ -24,11 +24,14 @@ void setup() {
   imu_init(false);          // calibrates the gyro: keep the robot still
   balance_init();
   web_controller_init(false);
+  hip_motor_init();         // last, so the hips get their commands right after
 }
 
 void loop() {
   // FOC must run as fast as possible
   wheel_motor_move();
+
+  hip_motor_move();
 
   // START, STOP and gain changes, from the serial port or the phone
   bool changed = balance_serial();
@@ -36,10 +39,23 @@ void loop() {
   if (web_controller_command(command))
     changed |= balance_command(command);
 
-  if (changed || web_controller_connected())
-    web_controller_send_gains(balance_gains());
+  // Without the hips, the legs would give way: no START, and STOP if it happens while balancing
+  bool hips_ok = hip_motor_holding();
+  if (!hips_ok && balance_gains().running) {
+    balance_command("STOP");
+    changed = true;
+  }
 
-  static uint32_t lastBalance = 0;
+  static bool hips_were_ok = false;
+  if (hips_ok != hips_were_ok) {
+    hips_were_ok = hips_ok;
+    changed = true;
+  }
+
+  if (web_controller_connected() || changed)
+    web_controller_send_gains(balance_gains(), hips_ok);
+
+  static uint32_t lastBalance = micros();   // not 0: no catching up on the startup time
 
   if (micros() - lastBalance >= BALANCE_PERIOD_US) {
     lastBalance += BALANCE_PERIOD_US;
