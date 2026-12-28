@@ -115,7 +115,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
-4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it.
 
 ## Tests
 
@@ -134,7 +134,6 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 - **Gain changes are not saved.** After a restart, the gains go back to the values in `pid.cpp`.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
-- **No steering yet.** Both wheels receive the same command.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 
 ## Roadmap
@@ -146,7 +145,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [ ] Validate and tune the balance on the robot
 - [x] Start without a computer, with working gains
 - [x] Release the joystick when the phone disconnects
-- [ ] Steering
+- [x] Steering
 - [ ] Hip motors in the main loop, then wheel and leg coordination
 - [ ] LQR controller, compared with the current PID
 

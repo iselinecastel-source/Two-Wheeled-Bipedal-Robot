@@ -12,6 +12,7 @@
 
 const uint32_t BALANCE_PERIOD_US = 10000;   // 100 Hz
 const float JOYSTICK_MAX_SPEED = 3.0f;      // wheel speed at full stick [rad/s]
+const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
 IMUData imu;
 float current_wheel_speed;
@@ -56,8 +57,10 @@ void loop() {
     // still make them push, draw current and heat up.
     wheel_motor_enable(balance_active());
 
-    // Both wheels get the same command: the robot does not steer yet
-    wheel_motor_setSpeed(cmd, cmd);
+    // Right stick to the right: the left wheel goes faster, the right wheel slower.
+    // The average speed does not change, so turning does not disturb the balance loops.
+    float turn = controller.rx * TURN_MAX_SPEED;
+    wheel_motor_setSpeed(cmd - turn, cmd + turn);
   }
 
   // Releases the joystick if the phone disconnects
