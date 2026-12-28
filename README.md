@@ -103,7 +103,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 ## Run it
 
-> **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power.
+> **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power. `SUPPLY_VOLTAGE` in `wheel_motor.cpp` and in the wheel tests must match the power supply: with a higher real voltage, the motors get more than the limits set in the code.
 
 1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
 2. Keep the robot still while the gyroscope calibrates.

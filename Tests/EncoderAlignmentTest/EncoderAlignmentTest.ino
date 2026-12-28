@@ -17,6 +17,10 @@ const int SUBSTEPS = 10;            // small steps between two measurements
 const int CS_1 = 4;
 const int CS_2 = 15;
 
+// Voltage of the power supply [V]. It must match the real one BEFORE switching it on:
+// at 24 V with 12 written here, the motors get twice the voltage set below.
+const float SUPPLY_VOLTAGE = 12;
+
 BLDCMotor motor = BLDCMotor(POLE_PAIRS);
 BLDCMotor motor2 = BLDCMotor(POLE_PAIRS);
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
@@ -148,6 +152,8 @@ void setup() {
   sensor.init();
   sensor2.init();
 
+  driver.voltage_power_supply = SUPPLY_VOLTAGE;
+  driver2.voltage_power_supply = SUPPLY_VOLTAGE;
   driver.voltage_limit = 10;
   driver2.voltage_limit = 10;
   if (!driver.init() || !driver2.init()) {
