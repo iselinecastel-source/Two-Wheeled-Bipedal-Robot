@@ -49,7 +49,7 @@ void loop() {
     float cmd = balance_update(
       imu.pitch,
       current_wheel_speed,
-      controller.ly * JOYSTICK_MAX_SPEED
+      -controller.ly * JOYSTICK_MAX_SPEED   // a negative speed drives forward
     );
 
     // When stopped, the motors are off. A speed target of 0 would
