@@ -65,7 +65,7 @@ float joystick_speed() {
 }
 
 void balance() {
-  imu = imu_read();
+  imu = imu_read(balance_active());
   status.pitch = imu.pitch;
   status.wheel_speed = wheel_speed();
 

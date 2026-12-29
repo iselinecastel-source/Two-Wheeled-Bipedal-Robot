@@ -12,17 +12,42 @@
 #define SCL 21
 
 #define GYRO_CALIBRATION_SAMPLES 1000
+#define GYRO_CALIBRATION_TRIES 5
 
-// Complementary filter weights: the gyro is smooth but drifts,
-// the accelerometer is noisy but does not drift.
-#define GYRO_WEIGHT  0.98
-#define ACCEL_WEIGHT 0.02
+// Complementary filter: the gyro is smooth but drifts, the accelerometer is noisy but does not drift.
+// Weight of the accelerometer, 100 times per second:
+// - wheels off: it corrects the angle in 0.5 s
+// - balancing: 3.3 s. When the robot leans, it accelerates, and the accelerometer cannot tell the two apart.
+//   Measured with 0.5 s: the angle was half of the real lean and out of step with it, so the robot kept
+//   rocking for more than 6 s after a stop.
+#define ACCEL_WEIGHT_OFF       0.02
+#define ACCEL_WEIGHT_BALANCING 0.003
 
 Adafruit_MPU6050 mpu;
 
 float pitch_angle = 0;     // [deg]
 float gyro_offset_y = 0;   // [rad/s]
 static bool first_reading = true;
+
+// Average rate while the robot does not move. Returns false if it moved: the offset would be wrong,
+// and the pitch would drift. Measured before a START: standard deviation 0.002 to 0.009 rad/s.
+static bool calibrate_gyro() {
+  const int HALF = GYRO_CALIBRATION_SAMPLES / 2;
+  float sum[2] = {}, squares = 0;
+  for (int i = 0; i < 2 * HALF; i++) {
+    sensors_event_t a, g, temp;
+    mpu.getEvent(&a, &g, &temp);
+    sum[i / HALF] += g.gyro.y;
+    squares += g.gyro.y * g.gyro.y;
+    delay(1);
+  }
+  float mean = (sum[0] + sum[1]) / (2 * HALF);
+  float deviation = sqrtf(fmaxf(0, squares / (2 * HALF) - mean * mean));
+  if (deviation > 0.02f || fabsf(sum[0] - sum[1]) / HALF > 0.005f)   // [rad/s]
+    return false;
+  gyro_offset_y = mean;
+  return true;
+}
 
 bool imu_init() {
   Wire.begin(SDA, SCL);
@@ -40,21 +65,19 @@ bool imu_init() {
 
   Serial.println("Calibrating gyro...");
 
-  float sum = 0;
-  for (int i = 0; i < GYRO_CALIBRATION_SAMPLES; i++) {
-    sensors_event_t a, g, temp;
-    mpu.getEvent(&a, &g, &temp);
-    sum += g.gyro.y;
-    delay(1);
+  for (int i = 0; i < GYRO_CALIBRATION_TRIES; i++) {
+    if (calibrate_gyro()) {
+      Serial.printf("IMU ready, gyro offset %.4f rad/s\n", gyro_offset_y);
+      first_reading = true;
+      return true;
+    }
+    log_event("IMU: the robot moved, gyro calibration again");
   }
-  gyro_offset_y = sum / GYRO_CALIBRATION_SAMPLES;
-
-  Serial.printf("IMU ready, gyro offset %.4f rad/s\n", gyro_offset_y);
-  first_reading = true;
-  return true;
+  log_event("IMU: gyro not calibrated, keep the robot still");
+  return false;
 }
 
-IMUData imu_read() {
+IMUData imu_read(bool balancing) {
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
 
@@ -84,7 +107,7 @@ IMUData imu_read() {
 
   // Complementary filter
   pitch_angle += gyro_rate * dt;
-  pitch_angle = GYRO_WEIGHT * pitch_angle + ACCEL_WEIGHT * accel_pitch;
+  pitch_angle += (balancing ? ACCEL_WEIGHT_BALANCING : ACCEL_WEIGHT_OFF) * (accel_pitch - pitch_angle);
 
   IMUData imu;
 

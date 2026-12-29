@@ -55,7 +55,7 @@ SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, 
 
 The wheel control runs alone on core 1 of the ESP32, because it must never wait. The balance loops, the hip motors and the phone run on core 0.
 
-The pitch comes from a complementary filter: 98% gyroscope, which is smooth but drifts, and 2% accelerometer, which is noisy but does not drift. The gyroscope offset is measured at startup.
+The pitch comes from a complementary filter: mostly the gyroscope, which is smooth but drifts, slowly corrected by the accelerometer, which is noisy but does not drift. The correction takes about 3 s while the robot balances. It has to be slow, because a robot that leans also accelerates, and the accelerometer cannot tell the two apart: with a correction in 0.5 s, the measured lean was half of the real one, and the robot kept rocking after each stop. The gyroscope offset is measured at startup, and measured again if the robot moved.
 
 ### Gains
 
