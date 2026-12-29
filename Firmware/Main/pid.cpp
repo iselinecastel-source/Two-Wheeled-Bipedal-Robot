@@ -45,8 +45,10 @@ double velocity_limit = 4;   // max output of the velocity loop: lean on each si
 // so it is learned while the robot stands still: the lean that the velocity loop
 // needs to stay in place moves slowly into it.
 const double START_BALANCE_ANGLE = -1.5;
-const double MAX_BALANCE_ANGLE = 6;
-const double LEARNING_TIME = 5;   // [s]
+const double MAX_BALANCE_ANGLE = 10;
+const double LEARNING_TIME = 5;           // [s]
+const double LEARNING_TIME_HEIGHT = 2;    // faster while the height changes, and 3 s after [s]
+static uint32_t last_height_change = 0;   // millis(), 0 = never
 double balance_angle = START_BALANCE_ANGLE;
 
 PID anglePID(
@@ -188,6 +190,19 @@ void balance_forget_angle() {
   balance_angle = START_BALANCE_ANGLE;
 }
 
+bool balance_height_allowed(int direction) {
+  if (direction == 0)
+    return false;
+  if (!running)
+    return true;
+  if (desired_velocity != 0)
+    return false;   // driving: the lean is on purpose, so the balance angle cannot be learned
+  last_height_change = millis();
+  if (direction > 0 && fabs(balance_angle) > MAX_BALANCE_ANGLE - 2)
+    return false;
+  return fabs(desired_pitch) < 1.5 && fabs(measured_velocity) < 3;
+}
+
 BalanceTerms balance_terms() {
   return terms;
 }
@@ -202,9 +217,10 @@ float balance_update(
     float wheel_velocity,
     float joystick_velocity
 ) {
-  bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < 1;
+  bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;
+  bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < (height_changed ? 3 : 1);
   if (running && standing_still)
-    balance_angle += desired_pitch * 0.01 / LEARNING_TIME;   // called every 0.01 s
+    balance_angle += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
   balance_angle = constrain(balance_angle, -MAX_BALANCE_ANGLE, MAX_BALANCE_ANGLE);
 
   pitch = robot_pitch - balance_angle;

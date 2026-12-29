@@ -4,7 +4,7 @@
 // Core 0: control_task(), every 10 ms: IMU, balance, hip motors, phone. Wi-Fi runs there too.
 //         The logger sends its data when nothing else needs the core.
 //
-// The hip motors hold the position the legs have at startup.
+// The hip motors hold the position the legs have at startup. The arrows of the phone change the height.
 
 #include <Arduino.h>
 #include "imu.h"
@@ -186,6 +186,9 @@ void control_task(void *) {
     int32_t late_us = start - last_start - CONTROL_PERIOD_MS * 1000;
     last_start = start;
 
+    // Arrows of the phone: height of the legs, while they are pressed
+    int direction = controller.dpadUp - controller.dpadDown;
+    hip_motor_change_height(balance_height_allowed(direction) ? direction : 0);
     hip_motor_move();
 
     // Serial port: START, STOP, gain changes and the commands of the logger

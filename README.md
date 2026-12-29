@@ -4,7 +4,7 @@ Firmware for a self-balancing robot with two wheels and articulated legs, built 
 
 <!-- Add a photo or a GIF of the robot here -->
 
-**Status: experimental prototype, work in progress.** The firmware runs the wheels, the IMU, the balance controller and the phone controller. The hip motors only hold the legs in place: changing the height comes next.
+**Status: experimental prototype, work in progress.** The firmware runs the wheels, the IMU, the balance controller and the phone controller. The hip motors hold the legs, and the phone changes their height.
 
 ## How it works
 
@@ -65,7 +65,7 @@ Firmware/Main/          Main firmware
   pid.*                 Balance controller and serial tuning
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
-  hip_motor.*           Hip motors (ODrive over CAN): hold the legs
+  hip_motor.*           Hip motors (ODrive over CAN): hold and move the legs
   encoder.*             Wheel encoders, with error detection
   logger.*              Sends the measurements to the computer
   log_fields.h          Columns of the log files
@@ -115,7 +115,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
 2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Reinit** on the phone to initialize everything again without restarting.
 
-   **To change the height of the legs:** press `STOP`, **hold the robot**, then press **Reinit**. The legs become free. Move them, then press **Verrouiller**: they lock there and the robot initializes again.
+   **To place the legs by hand:** press `STOP`, **hold the robot**, then press **Reinit**. The legs become free. Move them, then press **Verrouiller**: they lock there and the robot initializes again. Lock them at their lowest position, because it becomes the 0 % height.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
    | Command | Sets |
@@ -125,7 +125,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
-4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Hold the **▲** or **▼** arrow to raise or lower the legs, with the left stick released. They stop when the arrow is released, and they wait whenever the robot needs time to find its new balance angle. The highest position is `MAX_TRAVEL` in `hip_motor.cpp`.
 
 ## Record a test
 
@@ -179,7 +179,8 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] Release the joystick when the phone disconnects
 - [x] Steering
 - [x] Hip motors hold the legs while balancing
-- [ ] Change the height, then wheel and leg coordination
+- [x] Change the height from the phone
+- [ ] Wheel and leg coordination
 - [ ] LQR controller, compared with the current PID
 
 ## Authors

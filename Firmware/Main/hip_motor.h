@@ -9,6 +9,10 @@ bool hip_motor_init();
 // Turns both hips off, so that the legs can be moved by hand. The robot must be held!
 void hip_motor_release();
 
+// Moves both legs slowly while it is called with 1 (up) or -1 (down). 0 stops them.
+// The height at which the legs were locked is the lowest one.
+void hip_motor_change_height(int direction);
+
 // Call it every 10 ms
 void hip_motor_move();
 

@@ -32,6 +32,10 @@ BalanceTerms balance_terms();
 // Forgets the balance angle learned so far, for example because the height of the legs changed
 void balance_forget_angle();
 
+// False while the robot has not caught up with the last change of height, or when its balance angle
+// is too far to go higher. The legs wait, so that the balance angle can follow them.
+bool balance_height_allowed(int direction);
+
 // False after STOP, or while all the angle gains are 0
 bool balance_active();
 

@@ -1,4 +1,5 @@
-// Hip motors: two ODrive controllers on the CAN bus. Holds the position read at startup.
+// Hip motors: two ODrive controllers on the CAN bus. Holds the position read at startup,
+// then moves both legs together from there.
 //
 // Based on the CAN example of the ODriveArduino library (MIT License, ODrive Robotics Inc.),
 // reduced to the ESP32 TWAI interface.
@@ -152,8 +153,17 @@ void onCanMessage(const CanMsg& msg) {
   }
 }
 
+// Position of the legs when they were locked, then the target [motor turns]. One turn of a leg = 8 motor turns.
+static float start_position0, start_position1;
 static float hold_position0;
 static float hold_position1;
+
+// The motors are mirrored: these directions push the robot up
+const float HIP_UP_0 = -1, HIP_UP_1 = 1;
+const float MAX_TRAVEL = 0.5f;      // highest position above the start [motor turns], 22.5 deg of the leg
+const float TRAVEL_SPEED = 0.1f;    // [motor turns/s], 4.5 deg/s of the leg
+const float MAX_LAG = 0.06f;        // a leg this far behind its target is blocked [motor turns]
+static float travel = 0;            // from the start position, same for both legs [motor turns]
 static bool holding = false;
 static bool released = false;
 static uint32_t holding_since = 0;   // millis()
@@ -280,8 +290,9 @@ bool hip_motor_init() {
     Serial.println("Hip motors: no position received");
     return false;
   }
-  hold_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
-  hold_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
+  hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
+  hold_position1 = start_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
+  travel = 0;
   holding = true;
   holding_since = millis();
 
@@ -295,6 +306,26 @@ void hip_motor_release() {
   fault[0] = 0;
   odrv0.setState(ODriveAxisState::AXIS_STATE_IDLE);
   odrv1.setState(ODriveAxisState::AXIS_STATE_IDLE);
+}
+
+void hip_motor_change_height(int direction) {
+  if (!holding || direction == 0)
+    return;
+
+  // How far each leg really is
+  float travel0 = (odrv0_user_data.last_feedback.Pos_Estimate - start_position0) * HIP_UP_0;
+  float travel1 = (odrv1_user_data.last_feedback.Pos_Estimate - start_position1) * HIP_UP_1;
+  float behind0 = (travel - travel0) * direction;
+  float behind1 = (travel - travel1) * direction;
+
+  if (max(behind0, behind1) > MAX_LAG)
+    travel = behind0 > behind1 ? travel0 : travel1;   // blocked: stop pushing, both legs go back to the same height
+  else
+    travel += direction * TRAVEL_SPEED * 0.01f;       // called every 0.01 s
+
+  travel = constrain(travel, 0.0f, MAX_TRAVEL);
+  hold_position0 = start_position0 + HIP_UP_0 * travel;
+  hold_position1 = start_position1 + HIP_UP_1 * travel;
 }
 
 void hip_motor_move() {
@@ -342,6 +373,7 @@ bool hip_motor_holding() {
 void hip_motor_status(RobotStatus &status) {
   status.hips_ok = holding;
   status.hips_released = released;
+  status.height = 100 * travel / MAX_TRAVEL;
   status.hip_voltage = odrv0_user_data.supply_voltage;
   status.hip_current = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current));
   status.hip_fault = fault;

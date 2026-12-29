@@ -309,7 +309,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
-      debugEl.textContent = `Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s | `
+      debugEl.textContent = `Hauteur ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s | `
         + `Boucle roues ${gains.focRate} Hz | Hanches ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
         + (gains.hipFault ? ` | HANCHES COUPEES : ${gains.hipFault}` : '');
     }
@@ -576,6 +576,7 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["imu"] = status.imu_ok;
   doc["hips"] = status.hips_ok;
   doc["released"] = status.hips_released;
+  doc["height"] = status.height;
   doc["pitch"] = status.pitch;
   doc["speed"] = status.wheel_speed;
   doc["command"] = status.command;
