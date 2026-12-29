@@ -27,7 +27,7 @@ float hip_motor_load();            // average current that carries the robot, fi
 bool hip_motor_moving();           // the height changed less than 1 s ago
 bool hip_motor_blocked();          // true until the legs are asked to stop or to go the other way
 
-// Stiffness of the hips, 1 to 5: 1 = the original PID of the motors, 2 = twice stiffer.
+// Stiffness of the hips, from 1: 1 = the original PID of the motors, 2 = twice stiffer.
 // Call it every 10 ms. Too stiff, the motors vibrate, first when the legs carry no weight.
 void hip_motor_set_stiffness(float wanted);
 

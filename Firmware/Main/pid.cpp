@@ -35,8 +35,8 @@ double angle_limit = 20;
 double velocity_limit = 4;   // max output of the velocity loop: lean on each side of the balance angle [deg]
 
 // Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the height of the
-// legs: it comes from the calibration (zero_angle.cpp), plus a correction learned while the robot stands
-// still. The lean that the velocity loop needs to stay in place moves slowly into this correction.
+// legs. Where it is calibrated (zero_angle.cpp), only the stored value is used. Elsewhere, a correction is learned
+// while the robot stands still: the lean that the velocity loop needs to stay in place moves slowly into it.
 const double MAX_BALANCE_ANGLE = 10;
 const double LEARNING_TIME = 5;           // [s]
 const double LEARNING_TIME_HEIGHT = 2;    // faster while the height changes, and 3 s after [s]
@@ -289,7 +289,7 @@ static void update_calibration(float robot_pitch, float wheel_velocity, float jo
     return;
 
   zero_angle_set(index, zero_sum / ZERO_SAMPLES);
-  learned_correction = balance_angle - zero_angle_at(leg_height);   // no jump: the rest is learned again
+  learned_correction = balance_angle - zero_angle_at(leg_height);   // no jump: it then disappears slowly
   zero_samples = -1;
 }
 
@@ -309,9 +309,12 @@ float balance_update(
 
   bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;
   bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < (height_changed ? 3 : 1);
-  if (running && !lifted && standing_still)
+  bool known = zero_angle_known(leg_height);
+  if (known)
+    learned_correction *= 0.98;   // disappears in about 1 s, without a jump
+  else if (running && !lifted && standing_still)
     learned_correction += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
-  // With a calibration, the correction only has to be small. A hand holding the robot must not teach it more.
+  // Between calibrated heights, the correction only has to be small. A hand holding the robot must not teach it more.
   if (zero_angle_calibrated())
     learned_correction = constrain(learned_correction, -MAX_CORRECTION, MAX_CORRECTION);
   double calibrated = zero_angle_at(leg_height);

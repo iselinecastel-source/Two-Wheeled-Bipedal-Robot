@@ -327,6 +327,12 @@ static void report(const char *text) {
   log_event(text);
 }
 
+// Also shown on the phone
+static void report_failure(const char *text, const char *for_phone) {
+  report(text);
+  strlcpy(fault, for_phone, sizeof(fault));
+}
+
 bool hip_motor_init() {
   holding = false;
   released = false;
@@ -361,7 +367,7 @@ bool hip_motor_init() {
   odrv1.onStatus(onHeartbeat, &odrv1_user_data);
 
   if (!setupCan()) {
-    report("Hip motors: CAN failed to start");
+    report_failure("Hip motors: CAN failed to start", "le bus CAN ne demarre pas");
     return false;
   }
 
@@ -370,7 +376,11 @@ bool hip_motor_init() {
     snprintf(text, sizeof(text), "Hip motors: no answer from%s%s",
              odrv0_user_data.received_heartbeat ? "" : " 1",
              odrv1_user_data.received_heartbeat ? "" : " 2");
-    report(text);
+    char for_phone[96];
+    snprintf(for_phone, sizeof(for_phone), "pas de reponse du moteur%s%s : alimentation 24 V ou cable CAN ?",
+             odrv0_user_data.received_heartbeat ? "" : " 1",
+             odrv1_user_data.received_heartbeat ? "" : " 2");
+    report_failure(text, for_phone);
     return false;
   }
 
@@ -385,6 +395,8 @@ bool hip_motor_init() {
   }
   if (!closed_loop()) {
     report("Hip motors: closed loop control refused");
+    describe_fault();
+    log_event(fault);
     return false;
   }
 
@@ -392,7 +404,7 @@ bool hip_motor_init() {
   odrv0_user_data.received_feedback = false;
   odrv1_user_data.received_feedback = false;
   if (!wait_until([] { return odrv0_user_data.received_feedback && odrv1_user_data.received_feedback; }, 1000)) {
-    report("Hip motors: no position received");
+    report_failure("Hip motors: no position received", "pas de position recue");
     return false;
   }
   hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;

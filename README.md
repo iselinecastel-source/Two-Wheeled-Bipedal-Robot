@@ -20,7 +20,7 @@ flowchart LR
 
 Two PID controllers are cascaded:
 
-1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. A small correction is also learned while the robot stands still.
+1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. Where it is not calibrated yet, a correction is learned while the robot stands still.
 2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
@@ -125,7 +125,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI` + value | Kp, Ki of the velocity loop |
-   | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 5 |
+   | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 2 |
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
@@ -149,7 +149,7 @@ In the **Zeros** section of the phone page, with the robot balancing on its own:
 2. Press **Calibrer le zero ici** and do not touch the robot: it averages its pitch for 4 s.
 3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
 
-The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HAN**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 5 = five times stiffer). Too stiff, the hip motors vibrate, mostly when the legs carry no weight, and the gyroscope passes the vibration on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
+The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HAN**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 2 = twice stiffer, the limit). Stiffer than that, the hip motors vibrate at about 60 Hz, mostly when the legs carry no weight. The gyroscope measures this vibration, and the balance loops pass it on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
 
 ### Gains for each height
 

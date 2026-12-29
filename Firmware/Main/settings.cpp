@@ -19,13 +19,18 @@ static uint32_t last_change = 0;         // millis()
 
 static const char *const NAMES[GAIN_COUNT] = {"AP", "AI", "AD", "VP", "VI", "HS"};
 static const float MINIMUMS[GAIN_COUNT] = {0, 0, 0, 0, 0, 1};
-static const float MAXIMUMS[GAIN_COUNT] = {30, 60, 1, 3, 3, 5};
+// Hip stiffness: measured on the robot, the hip motors are calm at 2, start to vibrate at 2.5 (60 Hz), and
+// at 3.5 the vibration grows until the gyroscope makes the wheels shake too
+static const float MAXIMUMS[GAIN_COUNT] = {30, 60, 1, 3, 3, 2};
 
 static float *numbers(Gains &gains) {
   return reinterpret_cast<float *>(&gains);
 }
 
 static bool valid(Settings &read) {
+  read.base.HS = min(read.base.HS, MAXIMUMS[GAIN_COUNT - 1]);   // saved before this limit existed
+  for (Gains &gains : read.at)
+    gains.HS = min(gains.HS, MAXIMUMS[GAIN_COUNT - 1]);
   if (read.version != VERSION || !(read.max_speed >= 0 && read.max_speed <= MAX_SPEED_LIMIT))
     return false;
   for (int i = -1; i < ZERO_COUNT; i++) {
@@ -106,7 +111,7 @@ bool settings_command(const char *command) {
 }
 
 Gains settings_gains(float height) {
-  float position = constrain(height / ZERO_STEP, 0.0f, (float)(ZERO_COUNT - 1));
+  float position = isnan(height) ? 0 : constrain(height / ZERO_STEP, 0.0f, (float)(ZERO_COUNT - 1));
   int below = min((int)position, ZERO_COUNT - 2);
   float ratio = position - below;
   Gains low = settings.custom[below] ? settings.at[below] : settings.base;

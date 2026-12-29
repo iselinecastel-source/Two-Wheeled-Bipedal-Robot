@@ -315,7 +315,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
     'Angle': { AP:0.5, AI:1, AD:0.02 },
-    'Vitesse, raideur hanches, km/h max': { VP:0.05, VI:0.05, HS:0.5, KM:0.1 }
+    'Vitesse, raideur hanches, km/h max': { VP:0.05, VI:0.05, HS:0.25, KM:0.1 }
   };
   const GAIN_LABELS = { HS:'HAN', KM:'MAX' };
   const HEIGHTS = [0, 25, 50, 75, 100];
@@ -398,6 +398,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     zeroBtn.disabled = !robot || !robot.running || !here || measuring;
     zeroBtn.textContent = measuring ? `Mesure ${robot.zeroProgress} %` : 'Calibrer le zero ici';
     zeroHelp.textContent = !robot ? '' :
+      robot.hipFault ? 'Hanches : ' + robot.hipFault :
       robot.blocked ? 'Une jambe est bloquee' :
       free ? `Jambes libres : ${robot.leg1.toFixed(1)}\u00b0 et ${robot.leg2.toFixed(1)}\u00b0. En haut : "Max ici". Puis en bas : "Verrouiller"` :
       robot.stiffness === null && robot.hips && !robot.running ? 'Raideur a mesurer : robot tenu debout, roues au sol, monte un peu avec \u25b2' :
@@ -439,12 +440,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       statusEl.textContent = gains.initializing ? 'Initialisation, ne pas bouger' :
         gains.released ? 'Jambes libres : regle la hauteur, puis verrouille' :
         gains.lifted ? 'En l\'air : repose-le droit' :
-        problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
+        problems.length ? 'Pas pret : ' + problems.join(', ') + ' (Reinit pour reessayer)' : 'Connecte';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
       debugEl.textContent = `Hauteur ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s | `
         + `Boucle roues ${gains.focRate} Hz | Hanches ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
-        + (gains.hipFault ? ` | HANCHES COUPEES : ${gains.hipFault}` : '');
+        + (gains.hipFault ? ` | HANCHES : ${gains.hipFault}` : '');
     }
     runBtn.classList.toggle('running', running);
   }
