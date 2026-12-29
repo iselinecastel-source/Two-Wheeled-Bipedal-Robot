@@ -1,0 +1,567 @@
+% English translation of the project report "Rapport de projet, Conception de Système Mécatronique" (UTBM, June 2026)
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype,amsmath,graphicx,booktabs,tabularx,enumitem,subcaption,float,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks,pdftitle={Design of a Two-Wheeled Bipedal Robot},pdfauthor={Iseline Castel, Kelsey Lomas}]{hyperref}
+\graphicspath{{figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlist{nosep,leftmargin=1.6em}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+{\LARGE\bfseries Design of a Two-Wheeled Bipedal Robot\par}
+\vspace{0.4cm}
+{\large Project report, Mechatronic System Design\par}
+\vspace{1.2cm}
+{\large Iseline \textsc{Castel}\\ Kelsey \textsc{Lomas}\par}
+\vspace{0.8cm}
+UTBM, spring semester 2026\par
+\vspace{1cm}
+\includegraphics[width=0.62\textwidth]{cad_overview.png}\par
+\vfill
+{\small English translation of the original French report\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section*{About this translation}
+\addcontentsline{toc}{section}{About this translation}
+
+This report was written in French in June 2026 and translated in December 2026. It describes the robot \textbf{as it was in June 2026}: designed and assembled, but not yet able to balance. The text has not been updated. Photos of commercial products and pictures from other projects were left out, so the figure numbers differ from the original.
+
+What has changed since then:
+\begin{itemize}
+  \item The robot balances, drives, turns and changes its height.
+  \item It runs on an external 24\,V DC power supply. It has not run on its batteries yet.
+  \item The wheel motors also receive 24\,V, and the software limits their voltage to 6\,V.
+  \item The robot is controlled from a phone over Wi-Fi, not over Bluetooth.
+\end{itemize}
+
+The README of the repository describes the present state.
+
+\section*{Introduction and objectives}
+\addcontentsline{toc}{section}{Introduction and objectives}
+
+We are two students of UTBM (Université de Technologie de Belfort-Montbéliard), Kelsey \textsc{Lomas} and Iseline \textsc{Castel}. During the spring semester of 2026, we chose a topic for the PCYCSM project. We decided on an unconventional and relatively ambitious one: the design of a two-wheeled bipedal robot. The main objective was to build a robotic platform to test different control algorithms that keep the robot balanced.
+
+Developing this system led us to combine several fields of engineering: mechanical design, electronics, actuators, sensors, mechatronics and control. The project therefore let us apply and bring together the skills acquired during the semester.
+
+Beyond its academic side, this project was also a real opportunity to work on a subject we are both passionate about: robotics.
+
+\newpage
+\section{Preliminary work: requirements}
+
+Before starting a relatively complex project like this one, we had to step back and define precisely what the robot should do. We therefore wrote detailed requirements.
+
+They have several parts: the functional requirements describe what the robot must be able to do; the performance requirements define the expected level of quality (speed, stability, accuracy, etc.); the design constraints impose technical choices related to manufacturing and components; and the architecture constraints define the general rules for the structure of the robot (geometry, layout of the components, robustness, etc.).
+
+The tables below detail these criteria. The main purpose of the requirements is to frame the design of the robot and to stay focused on the main objectives, in order to manage the development time better.
+
+\begin{table}[H]
+\centering\small
+\caption{Functional requirements}
+\begin{tabular}{lllll}
+\toprule
+ID & Requirement & Type & Target & Priority\\
+\midrule
+F1 & Move forward and backwards & Response time & 10\,ms & High\\
+F2 & Turn & One full turn & 1\,s & High\\
+F3 & Stay upright & Controller stability & $<1$\,ms & High\\
+F4 & Shift & Turning time delta & 2\,s & Medium\\
+F5 & Jump & Jump height & 15\,cm & Low\\
+F6 & Adjust height & Robot height & 30--50\,cm & High\\
+F7 & Remote control & Range & 20\,m & High\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Performance requirements}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+ID & Function & Requirement\\
+\midrule
+P1 & F1 & The robot must move forwards/backwards without tipping over, with a response under 10\,ms.\\
+P2 & F2 & The robot must rotate on its axis and complete a full turn in 1\,s.\\
+P3 & F3 & The robot must stay upright at all times and recover quickly after a disturbance.\\
+P4 & F4 & The robot must lean during turns to improve agility.\\
+P5 & F5 & The robot must be able to jump over small obstacles up to 15\,cm.\\
+P6 & F6 & The robot must adjust its height dynamically between 30 and 50\,cm.\\
+P7 & F7 & The robot must be remotely controllable up to 20\,m.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Architecture constraints}
+\begin{tabular}{lll}
+\toprule
+ID & Requirement & Reason\\
+\midrule
+A1 & Legs must be robust & To allow jumping\\
+A2 & Robot must have a lifting lug & For safe handling\\
+A3 & TPU bumpers required & Fall protection\\
+A4 & Easy assembly/disassembly & Maintenance\\
+A5 & Centre of mass must stay stable & Balance\\
+A6 & Electronics must be accessible & Repairability\\
+A7 & ESP32 port accessible & Programming ease\\
+A8 & Electronics must survive shocks & Robustness\\
+A9 & Each leg link = 15\,cm & Torque and balance\\
+A10 & Naming convention defined & CAD organisation\\
+A11 & Parts must be printable and CNC compatible & Manufacturing flexibility\\
+A12 & Survive multiple falls & Robustness\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Part I: Electronics}
+
+\subsection{The challenge of sourcing}
+
+One of the main challenges of sourcing electronics is that the components depend on each other. For example, a motor cannot be chosen without knowing the required torque. However, this torque can only be estimated once the CAD is done. Conversely, the CAD also depends on the chosen motor, in particular on its size and characteristics.
+
+This dependency extends to the choice of the power supply, the power electronics and the wiring. Some components therefore often have to be selected before all the necessary information is available, which means accepting a number of unknowns.
+
+Design is an iterative process, however, and the first version of a system is rarely the last. During this project, we had to make several assumptions, accept some compromises and sometimes oversize components to increase the chances of getting a working system at integration.
+
+\subsection{Initial architecture}
+
+We studied different architectures before converging on a first simplified version of the overall system, shown in Figure~\ref{fig:archi}.
+
+The role of each component is detailed in the following sections. This initial architecture was deliberately minimal, to serve as a starting point for the design. It then allowed us to refine each subsystem progressively, in an iterative process rather than a linear development.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[b/.style={draw,rounded corners,minimum width=2.9cm,minimum height=0.95cm,align=center},>={Stealth}]
+\node[b,fill=red!12,draw=red!70!black] (p) at (0,2.2) {Power};
+\node[b,fill=orange!15,draw=orange!80!black] (w) at (-4.6,0) {Wheel motors};
+\node[b,fill=blue!10,draw=blue!70!black] (e) at (0,0) {ESP32};
+\node[b,fill=orange!15,draw=orange!80!black] (j) at (4.6,0) {Joint motors};
+\node[b,fill=green!12,draw=green!50!black] (a) at (0,-2.2) {Accelerometer};
+\draw[->,red!80!black] (p) -| (w); \draw[->,red!80!black] (p) -| (j); \draw[->,red!80!black] (p) -- (e);
+\draw[<->,dashed] (e) -- (w); \draw[<->,dashed] (e) -- (j); \draw[<->,dashed] (e) -- (a);
+\end{tikzpicture}
+\caption{System architecture}\label{fig:archi}
+\end{figure}
+
+\subsection{Motors}
+
+\subsubsection{GIM6010-8 motors}
+
+To meet function F5 (jump) of the requirements, we studied a type of high-torque motor (5\,N\,m nominal) used in particular on the MIT Mini Cheetah robot developed by Ben Katz~\cite{cheetah}. It is the GIM6010-8, made by SteadyWin, with a nominal voltage of 12--24\,V.
+
+These actuators are not simple motors: they include a planetary gearbox and a built-in controller. This makes them compact and robust robotic actuators that can deliver a high torque. A teardown of this kind of actuator is shown in~\cite{teardown}.
+
+An important advantage of this motor is its built-in controller, compatible with the ODrive library, which makes it easier to use with Arduino. The motor already has closed-loop control, an encoder and preconfigured parameters, which is particularly useful when time is limited.
+
+To communicate with the ESP32 board, the motor can use either a USB-C connection, through a computer or an SBC such as a Raspberry Pi or a Jetson Nano, or a CAN bus (Controller Area Network). We chose the CAN bus because it can control several motors with only two wires, which greatly simplifies the wiring. This protocol is widely used in the automotive industry, and more and more in robotics, especially for systems with several actuators.
+
+The ESP32 can handle the logic of the CAN bus, but it has no built-in transceiver, so we added an external one. The CAN bus also needs 120\,$\Omega$ termination resistors at both ends of the line. The motor already includes one of them, so we added the second one on the ESP32 side.
+
+\subsubsection{iPower GM3506 motors}
+
+For the wheels, we had to use more compact motors, originally designed for camera stabilisers. This implies a compromise on the available torque.
+
+The nominal torque is about 600 to 1000\,g\,cm, or about 0.06 to 0.10\,N\,m. This value is sufficient for our application, because the nature of the robot and its control system use the mass and the inertia of the system. This reduces the torque needed at start-up and while driving.
+
+However, the version of the motor that we used has no built-in encoder. We therefore had to design a mechanical mount for the encoder and buy an external one, presented later in this document. This motor has no built-in controller either, so we had to select a suitable one, also presented later.
+
+An important drawback of this motor is its supply, limited to 12\,V. This complicates the electrical architecture, because the other motors run at a nominal voltage of 24\,V. The compromises made to deal with this constraint are described below.
+
+\subsubsection{SimpleFOC Mini}
+
+To drive this motor, we used an electronic board compatible with the Arduino SimpleFOC library. This library implements a control method called Field Oriented Control (FOC), which precisely controls the current in the different phases of the motor.
+
+The principle is to orient the current vectors so as to produce the desired torque while limiting energy losses. This technique improves the efficiency of the motor, reduces its noise and gives a smoother control than more conventional methods.
+
+These boards therefore offer a relatively advanced control algorithm for a low cost, and they are relatively simple to use.
+
+\subsection{Sensors}
+
+\subsubsection{AS5048A encoder}
+
+As explained above, we had to make compromises on the choice of the wheel motors, which influenced the choice of the encoder. We chose the AS5048A because it is compatible with the control library used for the motors and accurate enough for our application.
+
+The AS5048A is an absolute magnetic encoder. It directly measures the angular position of the motor with a resolution of 14 bits, or 16384 positions per turn, which is more than enough here. In our configuration, it communicates over SPI and stays reliable even with vibrations. These characteristics make it suitable for measuring the position and the speed of the wheels accurately.
+
+\subsubsection{MPU-6050}
+
+To measure the tilt of the robot, we used an MPU-6050, an inertial measurement unit (IMU) that combines an accelerometer and a gyroscope.
+
+This sensor measures the acceleration and the angular velocity on 3 axes, for a total of 6 degrees of freedom. This is largely sufficient to estimate the tilt of the robot. The MPU-6050 is accurate and widely used in robotics for low-cost embedded systems. It has a resolution of 16 bits and communicates over I2C.
+
+\subsection{Microcontroller and programming software}
+
+For the microcontroller, we needed a simple board that was powerful enough to run our control loops. It also had to include Bluetooth to meet requirement F7 (remote control).
+
+We therefore chose the ESP32-S3. We preferred it to an Arduino board because it natively includes CAN communication, so it can be interfaced directly with the selected motors. It also has Bluetooth, which meets our need for remote control.
+
+In addition, we already knew the Arduino programming environment, which is simple to use. Other solutions, such as STM32 or Teensy boards, had been considered, but we were less familiar with their development environment at that stage.
+
+We did not consider an SBC for this project. However, one could be added in the future to integrate sensors such as a camera or a LiDAR and to use SLAM algorithms (Simultaneous Localization and Mapping). SLAM allows a robot to locate itself in an environment while building a map of it. In this project, and with the time available, we stayed focused on the real-time control of the robot.
+
+\subsection{Power distribution for the motors}
+
+With the components chosen, we had to decide how to power the whole system. This step is not simple, because power can be distributed in several ways depending on the voltages, the currents and the safety constraints. We therefore studied several architectures based on LiPo batteries.
+
+\subsubsection{LiPo batteries and C-rating}
+
+LiPo (lithium polymer) batteries are interesting because they can deliver high currents. This is described by the C-rating, the maximum discharge capability of the battery:
+\begin{equation}
+I_{\max} = C \times \text{capacity}
+\end{equation}
+where $I_{\max}$ is the maximum current in amperes, $C$ is the discharge rate of the battery, and the capacity is in Ah.
+
+For example, a 5\,Ah battery with a C-rating of 120C can theoretically deliver:
+\begin{equation}
+I_{\max} = 120 \times 5 = 600\ \text{A}
+\end{equation}
+
+In practice this value is lower, but it shows that LiPo batteries suit robotic applications with high current peaks.
+
+\subsubsection{Architecture 1: two LiPo batteries in series}
+
+A first architecture used two 12\,V LiPo batteries (Figure~\ref{fig:p12}a). The small motors are powered by one battery, while the main motors are powered by the two batteries in series to get 24\,V.
+
+However, this solution raises a safety problem: if the batteries are not perfectly balanced, a current can flow between them. This architecture was therefore ruled out.
+
+\subsubsection{Architecture 2: separate loads}
+
+Each battery powers one main motor and one secondary motor (Figure~\ref{fig:p12}b).
+
+This solution is simple and safe, because the batteries are independent. On the other hand, the main motors then only run at 12\,V, which limits their performance.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.42\textwidth}\centering\includegraphics[height=12.5cm]{power_1_series_parallel.png}\caption{Architecture 1}\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}\centering\includegraphics[height=12.5cm]{power_2_separate.png}\caption{Architecture 2}\end{subfigure}
+\caption{Power architectures 1 and 2}\label{fig:p12}
+\end{figure}
+
+\subsubsection{Architecture 3: unbalanced distribution}
+
+In this version, the distribution of the motors between the batteries is not balanced (Figure~\ref{fig:p34}a).
+
+This makes the batteries discharge unevenly and can overload one of them, in particular during current peaks, which can reach about 30\,A for the main motors. This solution was therefore not selected.
+
+\subsubsection{Architecture 4: 24\,V battery and converter}
+
+Another solution is to use a 24\,V battery with a DC-DC converter to power the 12\,V motors (Figure~\ref{fig:p34}b).
+
+This architecture is probably the most effective. However, we did not have access to a suitable 24\,V battery, and the high current peaks made this solution difficult to implement.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.46\textwidth}\centering\includegraphics[height=12.5cm]{power_3_unbalanced.png}\caption{Architecture 3}\end{subfigure}\hfill
+\begin{subfigure}{0.46\textwidth}\centering\includegraphics[height=12.5cm]{power_4_24v_converter.png}\caption{Architecture 4}\end{subfigure}
+\caption{Power architectures 3 and 4}\label{fig:p34}
+\end{figure}
+
+\subsubsection{Architecture 5: high-discharge lithium-ion batteries}
+
+Finally, we studied modern lithium-ion batteries with a high discharge capability, up to 10C for some cells such as Molicel (Figure~\ref{fig:p5}).
+
+This solution would give a longer battery life and a higher energy density. However, these batteries are more expensive, and assembling them into a pack requires spot welding, which we preferred to avoid in this project.
+
+\begin{figure}[H]
+\centering\includegraphics[height=11cm]{power_5_li_ion.png}
+\caption{Power architecture 5}\label{fig:p5}
+\end{figure}
+
+\subsubsection{Final choice}
+
+We finally chose an architecture based on two 12\,V LiPo batteries (Tattu, 11.1\,V, 2300\,mAh, 45C). Each battery powers one main motor and one secondary motor. This solution is the best compromise between simplicity, safety and current capability.
+
+\subsection{Power electronics: buck converters}
+
+Even with two 12\,V batteries, buck converters are necessary because the ESP32 board needs 5\,V.
+
+We chose buck converters rather than LDO regulators. Buck converters work by switching (PWM), which reduces the voltage with a good energy efficiency. An LDO regulator, by contrast, dissipates the excess voltage as heat, which causes significant losses. Buck converters are therefore generally preferred in battery-powered embedded systems, where efficiency matters.
+
+We selected them for a nominal current of 3\,A so as not to limit the ESP32. This choice also leaves the possibility of using them for the wheel motors if the power distribution changes, which makes the system more flexible.
+
+\subsection{Wire gauge}
+
+We could not use just any wire, because some components can draw high currents, which can heat up or even melt the conductors if their section is not suitable.
+
+We therefore chose 18\,AWG wire for the motors that can reach currents close to 30\,A, and 24\,AWG wire for the small motors and the other components. 24\,AWG wire is relatively thin, but the small motors draw at most about 1\,A. It may heat up slightly, but this is acceptable for our application.
+
+This choice also simplifies the system, with only two types of wire for the whole robot.
+
+\subsection{Bill of materials}
+
+Once the final architecture was validated and all the components were selected, we wrote the bill of materials (BOM) of the robot. This step let us identify the necessary components, estimate the cost of the system and order them. The BOM is available in the repository.
+
+The total cost of the system is about 400\,€. This is relatively low for a complete robotic system, and makes it possible to use the robot as a low-cost platform for laboratory research as well as for teaching projects. However, this cost includes neither the screws nor the material needed to 3D print the parts of the robot.
+
+\subsection{Getting the components to work: problems and solutions}
+
+\subsubsection{Approach}
+
+Once all the components had been ordered and received, we started testing them. We judged it wiser to test each component individually before integrating it into the complete system.
+
+This approach let us check that each element worked, and identify hardware defects or configuration problems more easily. If a component failed, the whole system did not have to be taken apart or desoldered, which saved considerable time during integration.
+
+\subsubsection{Test bench}
+
+We set up a test bench with a breadboard, a soldering iron, a multimeter, a laboratory DC power supply and cables with Dupont connectors.
+
+The soldering iron was necessary because several components came with unsoldered pins. The laboratory power supply let us power the components without discharging the batteries of the robot during the tests. Finally, the Dupont connectors made it quick to build and test circuits.
+
+\subsubsection{Wiring and electromagnetic interference}
+
+When we started testing the wheel motors, we first tested the encoders alone. However, the cables between the wheels and the body of the robot are relatively long (about 40 to 50\,cm), which makes them sensitive to electromagnetic interference.
+
+This interference had little influence on the measured angular position, but strongly affected the estimated speed. The speed is the derivative of the position, so small disturbances of the angle can cause large variations of the calculated speed. We therefore observed a speed that oscillated around the expected value, with a lot of noise.
+
+To reduce this effect, we twisted the signal wires around the ground wire (Figure~\ref{fig:twist}). This significantly reduced the measurement noise: we saw a clear improvement when comparing twisted and untwisted cables. A more detailed quantitative analysis would have been necessary to characterise this improvement precisely, but we could not do it in the time available.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.5\textwidth]{twisted_cables.jpg}
+\caption{Encoder cables twisted to reduce electromagnetic interference}\label{fig:twist}
+\end{figure}
+
+\subsubsection{Soldering}
+
+We also had several difficulties with soldering.
+
+The first problem appeared while soldering the pins of a SimpleFOC Mini controller. A positioning mistake forced us to desolder some of the pins. Without solder wick, this was delicate, and several vias of the board were damaged while removing the solder. After checking, the controller no longer worked and had to be replaced (Figure~\ref{fig:foc}).
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.5\textwidth]{damaged_simplefoc_mini.jpg}
+\caption{SimpleFOC Mini controller damaged by desoldering}\label{fig:foc}
+\end{figure}
+
+The second problem concerned the AS5048A encoder. Its solder pads are particularly small, so the operation required great precision. During the first attempts, an accidental bridge between the ground and the 5\,V supply caused a short circuit with some smoke. Fortunately, the component was not damaged and could be soldered again correctly.
+
+In addition, our 24\,AWG wires were relatively thick compared with the pads of the encoder, which made the soldering even harder.
+
+\subsubsection{Motor vibrations}
+
+During the first tests, the motor worked but vibrated strongly at low speed. It also sometimes lost control for a moment and stopped following the speed command.
+
+We first checked all the wiring and the connections between the components, but found no fault. After several tests, we concluded that the problem came from the control of the motor. The PID gains were not tuned correctly, which caused oscillations around the desired speed and could sometimes lead to a loss of stability when the command became too high.
+
+To solve this problem, we tuned the PID with the tools provided by the SimpleFOC library. We started with a proportional term ($P$) alone, and increased it progressively until the response was satisfactory. We then introduced the integral term ($I$) progressively to follow the command better.
+
+We stopped when the motor ran smoothly, without excessive vibration or abnormal noise. We also compared the speed measured by the encoder with the command to check the behaviour of the system qualitatively. This study remained relatively preliminary, however, and we did not have time to characterise the performance of the control further.
+
+\section{Part II: Mechanics, CAD and 3D printing}
+
+\subsection{How the mechanism works}
+
+The leg folding mechanism is needed for the robot to jump, lean into turns, and absorb uneven ground and shocks more effectively. To design it, we used an online visualisation tool, MotionGen.
+
+This tool is much simpler than software such as SolidWorks or MATLAB, but it is extremely quick to learn. In a few minutes, we could draw a first working sketch of the mechanism with its main dimensions. This step shows that the most advanced tools are not always necessary for simple tasks: lighter software can sometimes save a lot of time.
+
+When designing the mechanism, we looked for a trajectory of the foot that was as vertical as possible while the leg folds and unfolds. The objective was to limit the horizontal movements of the centre of mass, and so the disturbances introduced in the control loop. Large variations of the centre of mass would have increased the error that the controller has to compensate to keep the robot balanced.
+
+Figure~\ref{fig:leg} shows the mechanism with the leg extended and folded.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{leg_extended.png}\caption{Leg extended}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{leg_folded.png}\caption{Leg folded}\end{subfigure}
+\caption{Configurations of the leg mechanism}\label{fig:leg}
+\end{figure}
+
+\subsection{Parts and integration of the electronics}
+
+The robot has three main parts: the left leg, the right leg and the central head. Each leg is made of a wheel, a ``tibia'', a ``femur'' and a connecting rod. The two legs are perfectly symmetrical.
+
+There were several technical constraints during the design:
+\begin{itemize}
+  \item The electronic components, in particular the motors, had to fit perfectly in the structure. This required holes for the wires and the screws, and a clear understanding of the layout and the operation of the whole system.
+  \item Based on calculations from the scientific literature and on the model of the mechanism, the tibia had to be 15\,cm long between axes, and the femur 18\,cm.
+  \item The parts had to be a good compromise between lightness and robustness, to withstand the mechanical loads while staying light enough not to overload the motors.
+  \item The holes had to take into account the standard dimensions of the screws, the shrinkage of PLA in 3D printing, and the housings for the inserts.
+  \item All the parts had to be 3D printable without supports. Some design choices were made for this reason, even when they added ``unnecessary'' mass to the part.
+\end{itemize}
+
+We used Onshape for the CAD. It lets a team work together online, without installing software or storing the CAD files on a computer.
+
+\subsubsection{Imported parts}
+
+To save time, some parts available on the internet were imported and assembled: the wheel hub, which holds the GM3506 motor (Figure~\ref{fig:hub}), the TPU (thermoplastic polyurethane) wheel (Figure~\ref{fig:tpu}), and the motors (Figure~\ref{fig:motors}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.48\textwidth}\centering\includegraphics[width=\linewidth]{wheel_structure.png}\caption{Internal structure of the hub}\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}\centering\includegraphics[width=\linewidth]{wheel_motor_housing.png}\caption{Housing of the motor in the hub}\end{subfigure}
+\caption{Imported wheel hub}\label{fig:hub}
+\end{figure}
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.32\textwidth]{tpu_wheel.png}
+\caption{TPU wheel}\label{fig:tpu}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.4\textwidth}\centering\includegraphics[height=5cm]{gim6010_cad.png}\caption{GIM6010-8 motor}\end{subfigure}
+\begin{subfigure}{0.4\textwidth}\centering\includegraphics[height=5cm]{gm3506_cad.png}\caption{GM3506 motor}\end{subfigure}
+\caption{Imported motors used in the project}\label{fig:motors}
+\end{figure}
+
+\subsubsection{Tibia}
+
+The tibia was the first part we designed. It includes the encoder housing, already modelled by the manufacturer of the motor. Our GM3506 motors came without this housing, which gave us more freedom in the design and let us integrate it directly into the tibia. We extracted the housing from the model of the motor and merged it with the tibia with a Boolean addition. The housing was a relatively fragile part, and it is now an integral part of the tibia.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.52\textwidth}\centering\includegraphics[width=\linewidth]{tibia_without_encoder.png}\caption{Tibia before adding the encoder housing}\end{subfigure}\hfill
+\begin{subfigure}{0.46\textwidth}\centering\includegraphics[width=\linewidth]{gm3506_encoder.png}\caption{GM3506 motor with its encoder housing}\end{subfigure}
+\caption{The two elements merged into the tibia}
+\end{figure}
+
+A triangular lattice limits the amount of material. The part is sensitive both to horizontal forces, which the TPU wheel should limit, and to bending. In general, we avoided sharp corners wherever possible to reduce the stresses. The upper part has two axes, one for the femur and one for the connecting rod.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.62\textwidth}\centering\includegraphics[width=\linewidth]{tibia.png}\caption{Tibia with the encoder housing}\end{subfigure}\hfill
+\begin{subfigure}{0.35\textwidth}\centering\includegraphics[width=\linewidth]{tibia_encoder_housing.png}\caption{Close-up of the housing}\end{subfigure}
+\caption{Integration of the encoder housing}
+\end{figure}
+
+On the upper face, we deliberately adapted the geometry for 3D printing without supports (chamfers of 45° or less), and we filled the encoder housing, even though this increased the mass of the part.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.55\textwidth}\centering\includegraphics[width=\linewidth]{tibia_underside.png}\caption{Underside}\end{subfigure}\hfill
+\begin{subfigure}{0.43\textwidth}\centering\includegraphics[width=\linewidth]{tibia_encoder_fixing.png}\caption{Encoder fixing}\end{subfigure}
+\caption{How the encoder is fixed}
+\end{figure}
+
+A tunnel inside the part carries the wires of the motor and its encoder. Holes were added to fix these electronic components with screws.
+
+\subsubsection{Femur}
+
+The femur was the second part we designed. The tibia fits inside it, between two arms that share its axis.
+
+To save material and mass, it also has a lattice structure, and it was designed to be printed flat on the print bed.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.7\textwidth]{femur.png}
+\caption{Femur}
+\end{figure}
+
+The other end of the femur is fixed to the upper motor. The geometry uses the three centring pins of the motor to guarantee its position, and screws then hold it in place. The femur is drilled right through for these screws, with housings for their heads, and they screw directly into the motor.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.62\textwidth]{femur_motor_fixing.png}
+\caption{Fixing between the femur and the motor}
+\end{figure}
+
+\subsubsection{Head}
+
+The third part is the head of the robot. It holds the batteries, the ESP32 board, the GIM6010 motors and their controllers, the perfboard and the gyroscope.
+
+It is an assembly of five panels screwed together with inserts: two side panels, a front panel, a bottom panel and a back panel. The back of the head is deliberately half open, to give easy access to the electronics and make modifications easier. In the upper part, a rail holds the perfboard and the ESP32.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.4\textwidth}\centering\includegraphics[width=\linewidth]{head.png}\caption{Overall view}\end{subfigure}\hfill
+\begin{subfigure}{0.58\textwidth}\centering\includegraphics[width=\linewidth]{head_components.png}\caption{Position of the components}\end{subfigure}
+\caption{Head of the robot}
+\end{figure}
+
+\subsubsection{CAD assembly}
+
+The figures below show different views of the overall assembly. The screws were not included in the CAD. In Figure~\ref{fig:asm}b, the femur is hidden to show how the GIM6010 motor is fixed in the head of the robot.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.32\textwidth}\centering\includegraphics[height=5cm]{leg_joints.png}\caption{Joints of the leg}\end{subfigure}
+\begin{subfigure}{0.32\textwidth}\centering\includegraphics[height=5cm]{hip_motor_in_head.png}\caption{Motor in the head}\end{subfigure}
+\begin{subfigure}{0.32\textwidth}\centering\includegraphics[height=5cm]{wheel_and_tibia.png}\caption{Wheel and tibia}\end{subfigure}
+\caption{Views of the assembly}\label{fig:asm}
+\end{figure}
+
+\subsubsection{3D printing}
+
+This part took a lot of time, because we had not anticipated some constraints:
+
+\begin{enumerate}
+  \item The limited number of printers available.
+  \item Errors during printing or bad settings, which made parts unusable:
+  \begin{itemize}
+    \item part coming off during printing (bed not hot enough);
+    \item parts too fragile with only two walls;
+    \item walls not sticking correctly to the infill;
+    \item deformed layers because of a leaking nozzle;
+    \item not enough filament left on the spool.
+  \end{itemize}
+  \item Design errors:
+  \begin{itemize}
+    \item confusion between the length between axes and the total length of the tibia;
+    \item area of the tibia with the encoder offset by 0.02\,mm from the print bed.
+  \end{itemize}
+\end{enumerate}
+
+At first, we tried to optimise every setting in Ultimaker Cura. After several tests, the most important ones turned out to be the infill, set to 50\,\% with a gyroid structure, and the number of walls, set to 6.
+
+All these problems required corrections in the CAD, new prints, or both, which cost a lot of time.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.48\textwidth}\centering\includegraphics[width=\linewidth]{print_warping.jpg}\caption{Part deformed during printing}\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}\centering\includegraphics[width=\linewidth]{print_design_error.jpg}\caption{Design error: the printed part had to be cut}\end{subfigure}
+\caption{Failures during and after 3D printing}
+\end{figure}
+
+The assembly and the programming of the robot are not detailed in this report. They were presented during the oral presentation of the project.
+
+\section{Part III: Conclusion and outlook}
+
+During this project, we designed and built a two-wheeled bipedal robot. It let us apply skills acquired during the semester in several fields: mechanics, electronics, mechatronics and control.
+
+Although the robot is not yet a finished product, we built a working platform that can serve as a basis for future developments. This project also made us discover many practical problems of designing a complete robotic system, and find solutions to them.
+
+We therefore consider that the main objectives of the project were met, and that this first version is a good basis for the next steps.
+
+\subsection{Potential applications}
+
+We see this robot above all as a platform for development and experiments, rather than as a finished industrial product.
+
+In a research laboratory, this type of platform could let researchers quickly test new control algorithms without having to design all the mechanics and electronics themselves. They would only have to change the program of the ESP32 to try different control strategies.
+
+The robot could also be used for teaching. Students could compare different control methods, such as PID controllers, LQR controllers, or more advanced methods such as model predictive control (MPC). In the longer term, it could also be used to test approaches based on reinforcement learning, with simulators such as Isaac Sim.
+
+The platform could be improved with new sensors, such as a camera or a LiDAR, for autonomous navigation, trajectory tracking or obstacle detection.
+
+This type of robot is not limited to research laboratories and schools, however. It also has potential in some industrial and commercial applications. Similar robots are already being studied, for example for theme parks, with the Olaf robot developed by Disney Research and Walt Disney Imagineering~\cite{olaf}. With their legs, such robots can also get over some obstacles or climb stairs, which remains difficult for many conventional wheeled robots. Robot vacuum cleaners with legs are one example.
+
+\subsection{Improvements}
+
+We consider this robot as a first version of the project, and many improvements are still possible.
+
+The main one would be to finish the control, so that the robot can balance and move. This would fully validate the choices made during the design.
+
+We would also have liked to study the theory of the system further. In particular, we would have liked to model the dynamics of the robot more precisely, to better understand the physics behind its behaviour. Such a study would make it possible to develop and compare different control strategies on more solid theoretical bases.
+
+We would also like to develop a model of the robot in MATLAB or Simulink, to make it easier to analyse the system, identify its parameters and develop future control algorithms.
+
+Another important improvement would be to make the platform more modular, so that sensors and components can be added or replaced easily. Finally, adding a camera, a LiDAR or a more powerful onboard computer would make it possible to explore more advanced features such as SLAM, autonomous navigation or reinforcement learning.
+
+On the mechanical side, some of the 3D printed parts, in particular the feet of the robot, could be replaced with machined aluminium parts. This would significantly increase their strength and allow more demanding tests, such as the jump planned in the requirements. In the longer term, we would also like to study how to make the robot actually jump over small obstacles. This feature would be an interesting challenge for both the mechanics and the control.
+
+\begin{thebibliography}{9}
+\bibitem{cheetah} G. Bledt, M. J. Powell, B. Katz, J. Di Carlo, P. M. Wensing, and S. Kim, ``MIT Cheetah 3: Design and control of a robust, dynamic quadruped robot,'' in \emph{2018 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2018.
+\bibitem{teardown} Robert Robotics, ``MIT Cheetah robot demonstration,'' YouTube video, 2023. \url{https://youtu.be/Mhxz2Bj2RXA} (accessed 2026-06-23).
+\bibitem{olaf} D. Müller, E. Knoop, D. Mylonopoulos, A. Serifi, M. A. Hopkins, R. Grandia, and M. Bächer, ``Olaf: Bringing an animated character to life in the physical world,'' \emph{IEEE Robotics and Automation Letters}, 2026.
+\end{thebibliography}
+
+\end{document}
