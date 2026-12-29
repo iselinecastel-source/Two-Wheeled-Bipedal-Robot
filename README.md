@@ -8,9 +8,13 @@ A self-balancing robot with two wheels and articulated legs, designed and built 
 >
 > This version runs on an **external 24 V DC power supply**, connected with cables that are visible in the videos. It does **not** run on batteries yet. Batteries are the next step.
 
-| Changes its height while balancing (2x speed) | Recovers after a push | Balances again after being lifted |
+| Changes its height while balancing (2x speed) | Recovers after a push from the front and back | Recovers after a push from the side |
 |:---:|:---:|:---:|
-| ![Height change](Media/height_change.gif) | ![Push](Media/push.gif) | ![Lift](Media/lift.gif) |
+| ![Height change](Media/height_change.gif) | ![Push from the front and back](Media/push.gif) | ![Push from the side](Media/push_side.gif) |
+
+| Balances again after being lifted | And sometimes, it wobbles and falls |
+|:---:|:---:|
+| ![Lift](Media/lift.gif) | ![Wobble and fall](Media/fall.gif) |
 
 **Full videos (no sound):** [balancing](Media/videos/balancing.mp4) · [driving and turning](Media/videos/driving_and_turning.mp4) · [driving forward](Media/videos/driving_forward.mp4) · [height change](Media/videos/height_change.mp4) · [push, front and back](Media/videos/push_front_and_back.mp4) · [push, from the side](Media/videos/push_side.mp4) · [lift and put back](Media/videos/lift_and_put_back.mp4) · [a failure: wobble and fall](Media/videos/wobble_and_fall.mp4)
 
@@ -191,7 +195,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 ## Known limitations
 
 - **No batteries.** The robot needs its external 24 V DC power supply.
-- **It can still wobble from side to side and fall**, as in [this video](Media/videos/wobble_and_fall.mp4). The two legs always move together, and nothing corrects the sideways tilt yet.
+- **It can still wobble from side to side and fall**, as in the last GIF above. The two legs always move together, and nothing corrects the sideways tilt yet.
 - **The hip motors vibrate at about 60 Hz** when they are made more than twice as stiff as their own settings, so the firmware limits the stiffness.
 - **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
