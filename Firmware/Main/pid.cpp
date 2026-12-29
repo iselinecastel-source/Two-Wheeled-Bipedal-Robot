@@ -22,13 +22,13 @@ static BalanceTerms terms = {};
 bool running = false;
 
 // Angle PID gains: the robot balances and recovers from a push with these
-double Kp_angle = 8;
-double Ki_angle = 10;
-double Kd_angle = 0.1;
+double Kp_angle = 6;
+double Ki_angle = 16;
+double Kd_angle = 0.2;
 
 // Velocity PID gains
-double Kp_velocity = 0;
-double Ki_velocity = 0;
+double Kp_velocity = 0.4;
+double Ki_velocity = 0.15;
 double Kd_velocity = 0;
 
 // Max output of the angle loop [rad/s]. It must stay well above the driving speed: to slow down or
@@ -39,7 +39,15 @@ double angle_limit = 20;
 double max_speed = 1.0;
 const double MAX_SPEED_LIMIT = 1.7;   // half of angle_limit
 
-double velocity_limit = 2;   // max output of the velocity loop [deg]
+double velocity_limit = 4;   // max output of the velocity loop: lean on each side of the balance angle [deg]
+
+// Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the legs,
+// so it is learned while the robot stands still: the lean that the velocity loop
+// needs to stay in place moves slowly into it.
+const double START_BALANCE_ANGLE = -1.5;
+const double MAX_BALANCE_ANGLE = 6;
+const double LEARNING_TIME = 5;   // [s]
+double balance_angle = START_BALANCE_ANGLE;
 
 PID anglePID(
     &pitch,
@@ -176,6 +184,10 @@ bool balance_serial(const String &line) {
   return true;
 }
 
+void balance_forget_angle() {
+  balance_angle = START_BALANCE_ANGLE;
+}
+
 BalanceTerms balance_terms() {
   return terms;
 }
@@ -190,7 +202,12 @@ float balance_update(
     float wheel_velocity,
     float joystick_velocity
 ) {
-  pitch = robot_pitch;
+  bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < 1;
+  if (running && standing_still)
+    balance_angle += desired_pitch * 0.01 / LEARNING_TIME;   // called every 0.01 s
+  balance_angle = constrain(balance_angle, -MAX_BALANCE_ANGLE, MAX_BALANCE_ANGLE);
+
+  pitch = robot_pitch - balance_angle;
   measured_velocity = wheel_velocity;
   desired_velocity = joystick_velocity;
 
@@ -203,7 +220,8 @@ float balance_update(
     terms.angle_p = Kp_angle * (desired_pitch - pitch);
     terms.angle_i = angle_output - terms.angle_p;
   }
-  terms.lean_target = desired_pitch;
+  terms.balance_angle = balance_angle;
+  terms.lean_target = balance_angle + desired_pitch;
   terms.angle_d = -Kd_angle * robot_pitch_rate;
 
   // D term from the gyro, which measures the pitch rate directly.

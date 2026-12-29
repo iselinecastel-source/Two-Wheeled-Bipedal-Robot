@@ -23,10 +23,14 @@ bool balance_serial(const String &line);
 
 // What each part of the two loops asks for, for the logs
 struct BalanceTerms {
-  float speed_p, speed_i, lean_target;   // [deg]
+  float speed_p, speed_i;                // around the balance angle [deg]
+  float balance_angle, lean_target;      // [deg]
   float angle_p, angle_i, angle_d;       // [rad/s]
 };
 BalanceTerms balance_terms();
+
+// Forgets the balance angle learned so far, for example because the height of the legs changed
+void balance_forget_angle();
 
 // False after STOP, or while all the angle gains are 0
 bool balance_active();

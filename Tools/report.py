@@ -11,7 +11,7 @@ from pathlib import Path
 
 # Title, unit, file, [(column, name)]: at most 3 lines per graph
 GRAPHS = [
-    ("Lean angle", "deg", "fast", [("pitch_deg", "Measured"), ("lean_target_deg", "Target")]),
+    ("Lean angle", "deg", "fast", [("pitch_deg", "Measured"), ("lean_target_deg", "Target"), ("balance_angle_deg", "Balance angle")]),
     ("Speed loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("speed_target_rads", "Joystick")]),
     ("Parts of the speed loop", "deg", "fast", [("speed_p_deg", "P"), ("speed_i_deg", "I")]),
     ("Wheel command of the angle loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("command_rads", "Command")]),

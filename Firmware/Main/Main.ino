@@ -29,6 +29,7 @@ void initialize() {
   web_controller_send_status(balance_gains(), status);
 
   wheel_motor_enable(false);
+  balance_forget_angle();
   hip_motor_init();             // first: the legs lock at the height they have now
   wheel_motor_align();
   status.imu_ok = imu_init();   // keep the robot still
@@ -128,6 +129,7 @@ void log_measurements(int32_t late_us) {
   BalanceTerms terms = balance_terms();
   fast.speed_p_deg = terms.speed_p;
   fast.speed_i_deg = terms.speed_i;
+  fast.balance_angle_deg = terms.balance_angle;
   fast.lean_target_deg = terms.lean_target;
   fast.angle_p_rads = terms.angle_p;
   fast.angle_i_rads = terms.angle_i;
