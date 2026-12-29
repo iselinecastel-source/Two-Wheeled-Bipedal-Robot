@@ -19,7 +19,7 @@ struct RobotStatus {
   bool legs_blocked;
   float leg1_angle, leg2_angle;   // measured from the lowest position [deg]
   float max_leg_angle;     // rotation of the legs between 0 and 100 % [deg]
-  float hip_stiffness;     // 1 = original PID of the motors, NAN if it could not be set
+  float hip_stiffness;     // 1 = original PID of the motors, NAN until the torque of the motors is measured
   float pitch;             // [deg]
   float wheel_speed;       // average of the two wheels [rad/s]
   float command;           // speed asked by the balance loops [rad/s]

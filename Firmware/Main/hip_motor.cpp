@@ -90,6 +90,9 @@ struct ODriveUserData {
   bool received_error = false;
   float current = 0;                  // motor current [A]
   float current_target = NAN;         // [A]
+  float torque = NAN, torque_target = NAN;   // [Nm]
+  bool received_torque = false;
+  float torque_per_amp = NAN;         // [Nm/A]
   float supply_voltage = NAN, supply_current = NAN;
   float driver_temperature = NAN, motor_temperature = NAN;
 };
@@ -132,6 +135,13 @@ void onCurrent(Get_Iq_msg_t& msg, void* user_data) {
   odrv_user_data->current = msg.Iq_Measured;
   odrv_user_data->current_target = msg.Iq_Setpoint;
   recent.current_max = max(recent.current_max, fabsf(msg.Iq_Measured));
+}
+
+void onTorques(Get_Torques_msg_t& msg, void* user_data) {
+  ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
+  odrv_user_data->torque_target = msg.Torque_Target;
+  odrv_user_data->torque = msg.Torque_Estimate;
+  odrv_user_data->received_torque = true;
 }
 
 void onTemperature(Get_Temperature_msg_t& msg, void* user_data) {
@@ -178,7 +188,7 @@ const float POSITION_GAIN = 20;     // [turns/s per turn]
 const float SPEED_GAIN = 0.75f;     // [A per turn/s]
 const float SPEED_INTEGRAL = 2.5f;  // [A per turn]
 static float stiffness = 2;         // multiplies SPEED_GAIN
-static float torque_per_amp = NAN;  // measured at each initialization [Nm/A]
+static bool settings_unsaved = false;
 static bool holding = false;
 static bool released = false;
 static uint32_t holding_since = 0;   // millis()
@@ -244,52 +254,70 @@ static void describe_fault() {
   Serial.printf("Hip motors stopped. %s\n", fault);
 }
 
+static bool torque_known() {
+  return !isnan(odrv0_user_data.torque_per_amp) && !isnan(odrv1_user_data.torque_per_amp);
+}
+
 // Sends the gains to the motors. They are not saved there: without power, the motors go back to their own.
 // Only the proportional part gets stiffer. The integral makes the legs overshoot when they start to move.
 static void send_gains() {
-  if (isnan(torque_per_amp))
+  if (!torque_known())
     return;
-  for (ODriveCAN *motor : odrives) {
-    motor->setPosGain(POSITION_GAIN);
-    motor->setVelGains(SPEED_GAIN * torque_per_amp * stiffness, SPEED_INTEGRAL * torque_per_amp);
+  const ODriveUserData *hips[] = {&odrv0_user_data, &odrv1_user_data};
+  for (int i = 0; i < 2; i++) {
+    float torque_per_amp = hips[i]->torque_per_amp;
+    odrives[i]->setPosGain(POSITION_GAIN);
+    odrives[i]->setVelGains(SPEED_GAIN * torque_per_amp * stiffness, SPEED_INTEGRAL * torque_per_amp);
   }
 }
 
-// The motors want their gains in Nm, but only the current is known. Adds a small torque, in one direction then
-// in the other, and looks at how much the current target changes. The legs do not move: friction is higher.
-static void measure_torque_per_amp() {
-  torque_per_amp = NAN;
-  for (float torque : {0.05f, 0.2f}) {
-    float difference[2] = {0, 0};
-    const int CYCLES = 10;
-    for (int half = 0; half < 2 * CYCLES; half++) {
-      float sign = half % 2 == 0 ? 1 : -1;
-      for (int i = 0; i < 5; i++) {   // 50 ms, only the last 2 measurements count
-        odrv0.setPosition(hold_position0, 0, sign * torque);
-        odrv1.setPosition(hold_position1, 0, sign * torque);
-        ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
-        ask<Get_Iq_msg_t>(ODRV1_NODE_ID);
-        delay(10);
-        pumpEvents(can_intf);
-        if (i >= 3) {
-          difference[0] += sign * odrv0_user_data.current_target / (2 * CYCLES);
-          difference[1] += sign * odrv1_user_data.current_target / (2 * CYCLES);
-        }
-      }
-    }
-    odrv0.setPosition(hold_position0);
-    odrv1.setPosition(hold_position1);
+// The motors want their gains in Nm, but only the current is known. They report their torque and their current,
+// so the ratio between them is measured while the legs carry some weight, then saved.
+struct Ratio {
+  float xx = 0, xy = 0, yy = 0;
+  int count = 0;
 
-    float average = (difference[0] + difference[1]) / 2;
-    if (average < 0.4f)
-      continue;   // too small to be measured well: try the higher torque
-    if (fabsf(difference[0] - difference[1]) < 0.3f * average)
-      torque_per_amp = 2 * torque / average;
-    break;
+  void add(float x, float y) {
+    if (!(fabsf(x) > 1) || isnan(y))   // too little current to compare
+      return;
+    xx += x * x;
+    xy += x * y;
+    yy += y * y;
+    count++;
   }
+
+  // NAN until there are enough values, or if they are not proportional
+  float value() const {
+    if (count < 100 || xy * xy < 0.9f * xx * yy)
+      return NAN;
+    float ratio = fabsf(xy / xx);
+    return ratio > 0.01f && ratio < 20 ? ratio : NAN;
+  }
+};
+
+static void measure_torque(ODriveUserData &hip) {
+  static Ratio targets[2], measured[2];
+  int i = &hip == &odrv0_user_data ? 0 : 1;
+  if (!isnan(hip.torque_per_amp) || !hip.received_torque)
+    return;
+  hip.received_torque = false;
+  targets[i].add(hip.current_target, hip.torque_target);
+  measured[i].add(hip.current, hip.torque);
+  hip.torque_per_amp = targets[i].value();
+  if (isnan(hip.torque_per_amp))
+    hip.torque_per_amp = measured[i].value();
+  if (targets[i].count >= 100) targets[i] = Ratio();   // start again with new values
+  if (measured[i].count >= 100) measured[i] = Ratio();
+  if (isnan(hip.torque_per_amp))
+    return;
+
   char text[48];
-  snprintf(text, sizeof(text), "Hip motors: %.3f Nm per A", torque_per_amp);
+  snprintf(text, sizeof(text), "Hip motor %d: %.3f Nm per A", i + 1, hip.torque_per_amp);
   log_event(text);
+  if (torque_known()) {
+    settings_unsaved = true;
+    send_gains();
+  }
 }
 
 bool hip_motor_init() {
@@ -297,8 +325,11 @@ bool hip_motor_init() {
   released = false;
   fault[0] = 0;
   recent = previous = Recent();
-  odrv0_user_data = ODriveUserData();
-  odrv1_user_data = ODriveUserData();
+  for (ODriveUserData *hip : {&odrv0_user_data, &odrv1_user_data}) {
+    float torque_per_amp = hip->torque_per_amp;   // does not change
+    *hip = ODriveUserData();
+    hip->torque_per_amp = torque_per_amp;
+  }
 
   odrv0.onBusVI(onBusVoltage, &odrv0_user_data);
   odrv1.onBusVI(onBusVoltage, &odrv1_user_data);
@@ -306,6 +337,8 @@ bool hip_motor_init() {
   odrv1.onTemperature(onTemperature, &odrv1_user_data);
   odrv0.onCurrents(onCurrent, &odrv0_user_data);
   odrv1.onCurrents(onCurrent, &odrv1_user_data);
+  odrv0.onTorques(onTorques, &odrv0_user_data);
+  odrv1.onTorques(onTorques, &odrv1_user_data);
   odrv0.onError(onError, &odrv0_user_data);
   odrv1.onError(onError, &odrv1_user_data);
 
@@ -356,7 +389,6 @@ bool hip_motor_init() {
   hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
   hold_position1 = start_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
   travel = 0;
-  measure_torque_per_amp();
   send_gains();
   holding = true;
   holding_since = millis();
@@ -433,17 +465,30 @@ bool hip_motor_set_max_height() {
   if (!(chosen >= 0.1f && chosen <= HAND_LIMIT))
     return false;
   max_travel = chosen;
+  settings_unsaved = true;
+  return true;
+}
+
+void hip_motor_save_settings() {
+  if (!settings_unsaved)
+    return;
+  settings_unsaved = false;
   Preferences memory;
   memory.begin("robot", false);
   memory.putFloat("max_travel", max_travel);
+  if (torque_known()) {
+    memory.putFloat("torque1", odrv0_user_data.torque_per_amp);
+    memory.putFloat("torque2", odrv1_user_data.torque_per_amp);
+  }
   memory.end();
-  return true;
 }
 
 void hip_motor_load_settings() {
   Preferences memory;
   memory.begin("robot", true);
   max_travel = constrain(memory.getFloat("max_travel", max_travel), 0.1f, HAND_LIMIT);
+  odrv0_user_data.torque_per_amp = memory.getFloat("torque1", NAN);
+  odrv1_user_data.torque_per_amp = memory.getFloat("torque2", NAN);
   memory.end();
 }
 
@@ -491,6 +536,12 @@ void hip_motor_move() {
   ask<Get_Bus_Voltage_Current_msg_t>(ODRV1_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV1_NODE_ID);
+  measure_torque(odrv0_user_data);
+  measure_torque(odrv1_user_data);
+  if (!torque_known()) {
+    ask<Get_Torques_msg_t>(ODRV0_NODE_ID);
+    ask<Get_Torques_msg_t>(ODRV1_NODE_ID);
+  }
 
   static uint32_t last_second = 0;
   if (millis() - last_second >= 1000) {
@@ -516,7 +567,7 @@ void hip_motor_status(RobotStatus &status) {
   status.leg1_angle = travel_of_leg(0) * 360 / 8;
   status.leg2_angle = travel_of_leg(1) * 360 / 8;
   status.legs_blocked = blocked != 0;
-  status.hip_stiffness = isnan(torque_per_amp) ? NAN : stiffness;
+  status.hip_stiffness = torque_known() ? stiffness : NAN;
   status.hip_voltage = odrv0_user_data.supply_voltage;
   status.hip_current = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current));
   status.hip_fault = fault;
@@ -534,7 +585,7 @@ void hip_motor_log(LogFast &log) {
     log.hip2_pos_turns = hip2.last_feedback.Pos_Estimate;
     log.hip2_speed_turns_s = hip2.last_feedback.Vel_Estimate;
   }
-  log.hip_stiffness = isnan(torque_per_amp) ? NAN : stiffness;
+  log.hip_stiffness = torque_known() ? stiffness : NAN;
   if (holding) {
     log.height_pct = hip_motor_height();
     log.hip1_target_turns = hold_position0;
@@ -551,6 +602,12 @@ void hip_motor_log(LogFast &log) {
 }
 
 void hip_motor_log(LogSlow &log) {
+  log.hip1_torque_nm = odrv0_user_data.torque;
+  log.hip2_torque_nm = odrv1_user_data.torque;
+  log.hip1_torque_target_nm = odrv0_user_data.torque_target;
+  log.hip2_torque_target_nm = odrv1_user_data.torque_target;
+  log.hip1_nm_per_a = odrv0_user_data.torque_per_amp;
+  log.hip2_nm_per_a = odrv1_user_data.torque_per_amp;
   log.hip1_driver_temp_c = odrv0_user_data.driver_temperature;
   log.hip1_motor_temp_c = odrv0_user_data.motor_temperature;
   log.hip2_driver_temp_c = odrv1_user_data.driver_temperature;

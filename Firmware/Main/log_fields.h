@@ -27,6 +27,7 @@
 // Once per second. The encoder magnets are only measured while the wheels are off.
 #define SLOW_FIELDS(X) \
   X(hip1_driver_temp_c) X(hip1_motor_temp_c) X(hip2_driver_temp_c) X(hip2_motor_temp_c) \
+  X(hip1_torque_nm) X(hip1_torque_target_nm) X(hip1_nm_per_a) X(hip2_torque_nm) X(hip2_torque_target_nm) X(hip2_nm_per_a) \
   X(imu_temp_c) X(esp32_temp_c) \
   X(encoder1_gain) X(encoder1_magnitude) X(encoder2_gain) X(encoder2_magnitude) \
   X(encoder1_errors) X(encoder2_errors) \

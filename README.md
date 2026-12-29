@@ -146,7 +146,7 @@ In the **Zeros** section of the phone page, with the robot balancing on its own:
 2. Press **Calibrer le zero ici** and do not touch the robot: it averages its pitch for 4 s.
 3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
 
-The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **Raideur hanches** makes the hips stiffer than the PID saved in their motors (1 = that PID, 5 = five times stiffer). The new gains are sent to the motors but not saved in them. During the initialization, the hips make a very small push to measure their torque per amp, which these gains need: `?` means that this measurement failed.
+The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **Raideur hanches** makes the hips stiffer than the PID saved in their motors (1 = that PID, 5 = five times stiffer). The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
 
 ## Record a test
 

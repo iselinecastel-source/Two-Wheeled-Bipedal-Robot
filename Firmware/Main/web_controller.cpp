@@ -383,6 +383,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     zeroHelp.textContent = !robot ? '' :
       robot.blocked ? 'Une jambe est bloquee' :
       free ? `Jambes libres : ${robot.leg1.toFixed(1)}\u00b0 et ${robot.leg2.toFixed(1)}\u00b0. En haut : "Max ici". Puis en bas : "Verrouiller"` :
+      robot.stiffness === null && robot.hips && !robot.running ? 'Raideur a mesurer : robot tenu debout, roues au sol, monte un peu avec \u25b2' :
       !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Au-dessus du max : "Max ici" efface les zeros' :
       !robot.running ? 'START pour calibrer. Max : tiens le robot, monte avec \u25b2, puis "Max ici"' :
       measuring ? 'Ne touche pas le robot' :

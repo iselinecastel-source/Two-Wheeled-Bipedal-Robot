@@ -272,8 +272,10 @@ void control_task(void *) {
       balance();
 
     // Writing in the flash memory stops both cores for a moment: only when the motors are off
-    if (!balance_active())
+    if (!balance_active()) {
       zero_angle_save();
+      hip_motor_save_settings();
+    }
 
     // Releases the joystick if the phone disconnects
     watchdog();

@@ -15,10 +15,11 @@ void hip_motor_release();
 // beyond_max: may go above 100 %, to choose a new maximum.
 void hip_motor_change_height(int direction, bool beyond_max = false);
 
-// The present height becomes 100 % and is saved. The legs can be locked, or free and moved by hand since
-// they were locked at their lowest position. Only with the wheel motors off: writing stops both cores.
+// The present height becomes 100 %. The legs can be locked, or free and moved by hand since
+// they were locked at their lowest position.
 bool hip_motor_set_max_height();
 void hip_motor_load_settings();   // at startup
+void hip_motor_save_settings();   // if something changed. Only with the wheel motors off: writing stops both cores
 
 float hip_motor_height();          // measured, average of the two legs [%]
 float hip_motor_target_height();   // [%]
