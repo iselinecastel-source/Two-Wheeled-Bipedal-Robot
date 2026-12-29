@@ -8,7 +8,7 @@
 
 #include "logger.h"
 
-enum MessageType : uint8_t { FAST = 1, SLOW = 2, CAN = 3, EVENT = 4, INFO = 5 };
+enum MessageType : uint8_t { FAST = 1, SLOW = 2, CAN = 3, EVENT = 4, INFO = 5, WHEELS = 6 };
 
 const uint32_t BUFFER_SIZE = 24 * 1024;      // about 1 s
 const uint32_t KEEP_ALIVE_TIMEOUT = 5000;    // [ms]
@@ -17,6 +17,7 @@ const uint16_t MAX_DATA = 3000;
 static RingbufHandle_t buffer = nullptr;
 static volatile bool active = false;
 static volatile bool can_wanted = false;
+static volatile bool wheels_wanted = false;
 static bool info_wanted = false;
 static uint32_t last_keep_alive = 0;
 static volatile uint32_t lost_lines = 0;
@@ -93,7 +94,8 @@ bool logger_command(const String &line) {
       lost_lines = 0;
       info_wanted = true;
     }
-    can_wanted = line == "LOGCAN";
+    can_wanted = line.indexOf("CAN") > 0;
+    wheels_wanted = line.indexOf("WHEELS") > 0;
     active = true;
   }
   last_keep_alive = millis();
@@ -130,6 +132,11 @@ void log_fast(const LogFast &values) {
 
 void log_slow(const LogSlow &values) {
   add(SLOW, &values, sizeof(values));
+}
+
+void log_wheels(const LogWheels &values) {
+  if (wheels_wanted)
+    add(WHEELS, &values, sizeof(values));
 }
 
 void log_can(bool sent, uint32_t id, bool request, uint8_t length, const uint8_t *data) {

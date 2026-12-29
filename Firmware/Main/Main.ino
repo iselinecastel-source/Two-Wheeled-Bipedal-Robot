@@ -29,9 +29,9 @@ void initialize() {
   web_controller_send_status(balance_gains(), status);
 
   wheel_motor_enable(false);
+  hip_motor_init();             // first: the legs lock at the height they have now
   wheel_motor_align();
   status.imu_ok = imu_init();   // keep the robot still
-  hip_motor_init();             // last, so the hips get their commands right after
 
   status.initializing = false;
   log_event("Initialization finished");
@@ -91,6 +91,7 @@ void send_info() {
 #define LOG_NAME(name) #name ","
   doc["fast_columns"] = FAST_FIELDS(LOG_NAME);
   doc["slow_columns"] = SLOW_FIELDS(LOG_NAME);
+  doc["wheels_columns"] = WHEELS_FIELDS(LOG_NAME);
 #undef LOG_NAME
 
   String json;
@@ -129,6 +130,16 @@ void log_measurements(int32_t late_us) {
   fast.command_rads = status.command;
   fast.joystick_forward = controller.ly;
   fast.joystick_turn = controller.rx;
+  fast.speed_target_rads = -controller.ly * JOYSTICK_MAX_SPEED;
+  fast.turn_rads = controller.rx * TURN_MAX_SPEED;
+
+  BalanceGains gains = balance_gains();
+  fast.gain_ap = gains.Kp_angle;
+  fast.gain_ai = gains.Ki_angle;
+  fast.gain_ad = gains.Kd_angle;
+  fast.gain_vp = gains.Kp_velocity;
+  fast.gain_vi = gains.Ki_velocity;
+  fast.gain_vd = gains.Kd_velocity;
   fast.running = balance_active();
   fast.ready = status.ready();
   fast.control_late_us = late_us;
@@ -186,7 +197,13 @@ void control_task(void *) {
     while (web_controller_command(command)) {
       log_event(command);
       if (strcmp(command, "INIT") == 0) {
-        if (!balance_gains().running) {
+        // First press: free the legs, to change their height. Second press: lock them and initialize.
+        // If the legs are not held (after a problem), one press is enough.
+        if (balance_gains().running) {
+          // Refused: the robot would fall
+        } else if (hip_motor_holding()) {
+          hip_motor_release();
+        } else {
           initialize();
           last_wake = xTaskGetTickCount();
         }

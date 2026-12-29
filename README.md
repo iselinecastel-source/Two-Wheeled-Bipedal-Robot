@@ -66,6 +66,7 @@ Firmware/Main/          Main firmware
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
   hip_motor.*           Hip motors (ODrive over CAN): hold the legs
+  encoder.*             Wheel encoders, with error detection
   logger.*              Sends the measurements to the computer
   log_fields.h          Columns of the log files
   types.h               Shared data structures
@@ -113,6 +114,8 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
 2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Reinit** on the phone to initialize everything again without restarting.
+
+   **To change the height of the legs:** press `STOP`, **hold the robot**, then press **Reinit**. The legs become free. Move them, then press **Verrouiller**: they lock there and the robot initializes again.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
    | Command | Sets |
@@ -140,7 +143,8 @@ Ctrl+C stops the recording. Each test gets its own folder in `logs/`, which Git 
 | `fast.csv` | 100 lines per second: IMU, wheels, hips, each part of the controller, joystick |
 | `slow.csv` | 1 line per second: temperatures, encoder magnets, loop speed, errors |
 | `events.csv` | Commands, faults and messages of the robot |
-| `can.csv` | Every CAN message, only with `./record legs_extended --can` |
+| `can.csv` | Every CAN message, only with `--can` |
+| `wheels.csv` | The wheels 1000 times per second, to study vibrations, only with `--wheels` |
 
 Add a column in `log_fields.h`. The wheel motor drivers measure neither the current nor the temperature. The script uses the Python installed by PlatformIO, and only one program can use the USB port at a time: close the serial monitor first.
 

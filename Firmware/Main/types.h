@@ -14,6 +14,7 @@ struct IMUData {
 struct RobotStatus {
   bool initializing;
   bool wheel1_ok, wheel2_ok, imu_ok, hips_ok;
+  bool hips_released;      // off on purpose, to move the legs by hand
   float pitch;             // [deg]
   float wheel_speed;       // average of the two wheels [rad/s]
   float command;           // speed asked by the balance loops [rad/s]

@@ -299,11 +299,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     if (gains && !gains.imu) problems.push('IMU');
     if (gains && !gains.hips) problems.push('Hanches');
     runBtn.disabled = !gains || gains.initializing || problems.length > 0;
+    initBtn.textContent = gains && gains.released ? 'Verrouiller' : 'Reinit';
     initBtn.disabled = !gains || gains.initializing || gains.running;
     const running = !!gains && gains.running;
     runBtn.textContent = running ? 'STOP' : 'START';
     if (gains) {
       statusEl.textContent = gains.initializing ? 'Initialisation, ne pas bouger' :
+        gains.released ? 'Jambes libres : regle la hauteur, puis verrouille' :
         problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
@@ -572,6 +574,7 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["wheel2"] = status.wheel2_ok;
   doc["imu"] = status.imu_ok;
   doc["hips"] = status.hips_ok;
+  doc["released"] = status.hips_released;
   doc["pitch"] = status.pitch;
   doc["speed"] = status.wheel_speed;
   doc["command"] = status.command;

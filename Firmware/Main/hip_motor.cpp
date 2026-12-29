@@ -155,6 +155,7 @@ void onCanMessage(const CanMsg& msg) {
 static float hold_position0;
 static float hold_position1;
 static bool holding = false;
+static bool released = false;
 static uint32_t holding_since = 0;   // millis()
 static char fault[160] = "";
 
@@ -220,6 +221,7 @@ static void describe_fault() {
 
 bool hip_motor_init() {
   holding = false;
+  released = false;
   fault[0] = 0;
   recent = previous = Recent();
   odrv0_user_data = ODriveUserData();
@@ -287,21 +289,37 @@ bool hip_motor_init() {
   return true;
 }
 
-void hip_motor_move() {
-  if (!holding)
-    return;
+void hip_motor_release() {
+  holding = false;
+  released = true;
+  fault[0] = 0;
+  odrv0.setState(ODriveAxisState::AXIS_STATE_IDLE);
+  odrv1.setState(ODriveAxisState::AXIS_STATE_IDLE);
+}
 
+void hip_motor_move() {
   pumpEvents(can_intf);
 
-  if (!is_holding(odrv0_user_data) || !is_holding(odrv1_user_data)) {
+  // Not called for a while (initialization of the other parts): the heartbeats were missed, not lost
+  static uint32_t last_call = 0;
+  if (millis() - last_call > 500) {
+    odrv0_user_data.last_heartbeat_time = millis();
+    odrv1_user_data.last_heartbeat_time = millis();
+  }
+  last_call = millis();
+
+  if (holding && (!is_holding(odrv0_user_data) || !is_holding(odrv1_user_data))) {
     describe_fault();
     holding = false;
-    return;
   }
 
   // Sending does not wait
-  odrv0.setPosition(hold_position0);
-  odrv1.setPosition(hold_position1);
+  if (holding) {
+    odrv0.setPosition(hold_position0);
+    odrv1.setPosition(hold_position1);
+  }
+
+  // Also after a problem, for the logs
   ask<Get_Bus_Voltage_Current_msg_t>(ODRV0_NODE_ID);
   ask<Get_Bus_Voltage_Current_msg_t>(ODRV1_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
@@ -323,6 +341,7 @@ bool hip_motor_holding() {
 
 void hip_motor_status(RobotStatus &status) {
   status.hips_ok = holding;
+  status.hips_released = released;
   status.hip_voltage = odrv0_user_data.supply_voltage;
   status.hip_current = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current));
   status.hip_fault = fault;

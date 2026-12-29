@@ -6,6 +6,9 @@
 // Can be called again after a problem.
 bool hip_motor_init();
 
+// Turns both hips off, so that the legs can be moved by hand. The robot must be held!
+void hip_motor_release();
+
 // Call it every 10 ms
 void hip_motor_move();
 

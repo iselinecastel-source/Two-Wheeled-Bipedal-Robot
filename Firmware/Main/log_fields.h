@@ -20,7 +20,8 @@
   X(hip1_supply_v) X(hip1_supply_a) X(hip2_supply_v) X(hip2_supply_a) \
   X(speed_p_deg) X(speed_i_deg) X(lean_target_deg) \
   X(angle_p_rads) X(angle_i_rads) X(angle_d_rads) X(command_rads) \
-  X(joystick_forward) X(joystick_turn) \
+  X(joystick_forward) X(joystick_turn) X(speed_target_rads) X(turn_rads) \
+  X(gain_ap) X(gain_ai) X(gain_ad) X(gain_vp) X(gain_vi) X(gain_vd) \
   X(running) X(ready) X(control_late_us)
 
 // Once per second. The encoder magnets are only measured while the wheels are off.
@@ -28,11 +29,18 @@
   X(hip1_driver_temp_c) X(hip1_motor_temp_c) X(hip2_driver_temp_c) X(hip2_motor_temp_c) \
   X(imu_temp_c) X(esp32_temp_c) \
   X(encoder1_gain) X(encoder1_magnitude) X(encoder2_gain) X(encoder2_magnitude) \
+  X(encoder1_errors) X(encoder2_errors) \
   X(hip1_state) X(hip1_error) X(hip2_state) X(hip2_error) \
   X(wheel_loop_hz) X(wheel_loop_slowest_us) \
   X(can_missed) X(can_errors) X(log_lines_lost) X(free_memory_bytes)
 
+// 1000 times per second, only with --wheels. Signs of the motors, not of the balance loops.
+#define WHEELS_FIELDS(X) \
+  X(wheel1_angle_rad) X(wheel1_speed_rads) X(wheel1_target_rads) X(wheel1_voltage_v) \
+  X(wheel2_angle_rad) X(wheel2_speed_rads) X(wheel2_target_rads) X(wheel2_voltage_v)
+
 #define LOG_FIELD(name) float name = NAN;
 struct LogFast { FAST_FIELDS(LOG_FIELD) };
 struct LogSlow { SLOW_FIELDS(LOG_FIELD) };
+struct LogWheels { WHEELS_FIELDS(LOG_FIELD) };
 #undef LOG_FIELD

@@ -12,13 +12,18 @@ from pathlib import Path
 # Title, unit, file, [(column, name)]: at most 3 lines per graph
 GRAPHS = [
     ("Lean angle", "deg", "fast", [("pitch_deg", "Measured"), ("lean_target_deg", "Target")]),
-    ("Wheel speed", "rad/s", "fast", [("wheels_speed_rads", "Measured"), ("command_rads", "Command")]),
+    ("Speed loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("speed_target_rads", "Joystick")]),
+    ("Parts of the speed loop", "deg", "fast", [("speed_p_deg", "P"), ("speed_i_deg", "I")]),
+    ("Wheel command of the angle loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("command_rads", "Command")]),
     ("Parts of the angle loop", "rad/s", "fast", [("angle_p_rads", "P"), ("angle_i_rads", "I"), ("angle_d_rads", "D")]),
     ("Wheel motor voltage", "V", "fast", [("wheel1_voltage_v", "Wheel 1"), ("wheel2_voltage_v", "Wheel 2")]),
     ("Hip position, motor side, from the start", "turns", "fast", [("hip1_pos_turns", "Hip 1"), ("hip2_pos_turns", "Hip 2")]),
     ("Hip motor current", "A", "fast", [("hip1_current_a", "Hip 1"), ("hip2_current_a", "Hip 2")]),
     ("Supply voltage, measured by the hips", "V", "fast", [("hip1_supply_v", "Hip 1"), ("hip2_supply_v", "Hip 2")]),
     ("Joystick", "-1 to 1", "fast", [("joystick_forward", "Forward"), ("joystick_turn", "Turn")]),
+    ("Wheel speed, 1000 times per second", "rad/s", "wheels", [("wheel1_speed_rads", "Wheel 1"), ("wheel2_speed_rads", "Wheel 2")]),
+    ("Wheel voltage, 1000 times per second", "V", "wheels", [("wheel1_voltage_v", "Wheel 1"), ("wheel2_voltage_v", "Wheel 2")]),
+    ("Wrong encoder readings since power-on", "count", "slow", [("encoder1_errors", "Wheel 1"), ("encoder2_errors", "Wheel 2")]),
     ("Hip driver temperature", "°C", "slow", [("hip1_driver_temp_c", "Hip 1"), ("hip2_driver_temp_c", "Hip 2")]),
     ("Hip motor temperature", "°C", "slow", [("hip1_motor_temp_c", "Hip 1"), ("hip2_motor_temp_c", "Hip 2")]),
     ("Electronics temperature", "°C", "slow", [("esp32_temp_c", "ESP32"), ("imu_temp_c", "IMU")]),
@@ -39,7 +44,8 @@ def read(path):
 
 def write(folder):
     folder = Path(folder)
-    data = {"fast": read(folder / "fast.csv"), "slow": read(folder / "slow.csv")}
+    data = {"fast": read(folder / "fast.csv"), "slow": read(folder / "slow.csv"),
+            "wheels": read(folder / "wheels.csv")}
     info = json.loads((folder / "info.json").read_text())
     with open(folder / "events.csv", newline="") as file:
         events = [(float(e["time_s"]), e["event"]) for e in csv.DictReader(file) if e["source"] == "robot"]
@@ -180,7 +186,7 @@ function drawOne(g) {
       const end = perPixel > 2 ? Math.min(to, i + Math.ceil(perPixel)) : i + 1;
       let low = null, high = null;
       for (let j = i; j < end; j++) { const v = s.values[j]; if (v === null) continue; if (low === null || v < s.values[low]) low = j; if (high === null || v > s.values[high]) high = j; }
-      if (low === null || (i > 0 && g.times[i] - g.times[i - 1] > (g.source === 'fast' ? 0.2 : 3))) pen = false;
+      if (low === null || (i > 0 && g.times[i] - g.times[i - 1] > (g.source === 'slow' ? 3 : 0.2))) pen = false;
       if (low !== null) for (const j of low < high ? [low, high] : low > high ? [high, low] : [low]) { const x = X(g.times[j]), y = Y(s.values[j]); if (pen) c.lineTo(x, y); else c.moveTo(x, y); pen = true; }
       i = end;
     }

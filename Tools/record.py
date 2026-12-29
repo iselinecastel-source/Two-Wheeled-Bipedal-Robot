@@ -2,13 +2,16 @@
 
     ./record legs_extended          stop with Ctrl+C
     ./record legs_extended --can    also saves every CAN message
+    ./record vibration --wheels     also saves the wheels 1000 times per second
 """
 
 import argparse
 import csv
 import json
 import math
+import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -23,7 +26,7 @@ import report
 
 PROJECT = Path(__file__).resolve().parent.parent
 ESPRESSIF_USB = 0x303A
-FAST, SLOW, CAN, EVENT, INFO = 1, 2, 3, 4, 5
+FAST, SLOW, CAN, EVENT, INFO, WHEELS = 1, 2, 3, 4, 5, 6
 CAN_NAMES = {
     0x01: "heartbeat", 0x03: "error", 0x07: "set state", 0x09: "encoder", 0x0C: "set position",
     0x14: "motor current", 0x15: "temperature", 0x17: "supply", 0x18: "clear errors",
@@ -109,15 +112,17 @@ def number(value):
 
 
 class Recording:
-    def __init__(self, folder, with_can):
+    def __init__(self, folder, with_can, with_wheels):
         self.folder = folder
         folder.mkdir(parents=True)
         self.files = []
         self.clock = Clock()
         self.columns = {}
         self.writers = {}
-        self.lines = {FAST: 0, SLOW: 0, CAN: 0}
+        self.lines = {FAST: 0, SLOW: 0, CAN: 0, WHEELS: 0}
+        self.with_wheels = with_wheels
         self.last_slow = {}
+        self.texts = 0
         self.info = {}
         self.events = self._open("events.csv", ["time_s", "source", "event"])
         self.can = self._open("can.csv", ["time_s", "direction", "hip", "message", "id", "data"]) if with_can else None
@@ -132,7 +137,11 @@ class Recording:
     def set_info(self, info):
         if self.columns:
             return                      # the robot restarted: same files, same columns
-        for kind, key, name in ((FAST, "fast_columns", "fast.csv"), (SLOW, "slow_columns", "slow.csv")):
+        for kind, key, name in ((FAST, "fast_columns", "fast.csv"), (SLOW, "slow_columns", "slow.csv"),
+                                (WHEELS, "wheels_columns", "wheels.csv")):
+            if kind == WHEELS and not self.with_wheels:
+                info.pop(key)
+                continue
             self.columns[kind] = info.pop(key).strip(",").split(",")
             self.writers[kind] = self._open(name, ["time_s"] + self.columns[kind])
         self.info["robot"] = info
@@ -140,6 +149,7 @@ class Recording:
     def add(self, kind, data):
         if kind is None:
             self.events.writerow([f"{self.clock.seconds:.3f}", "text", data])
+            self.texts += 1
             return
         if kind == INFO:
             self.set_info(json.loads(data))
@@ -151,7 +161,7 @@ class Recording:
             text = data.decode("utf-8", "replace")
             if text:
                 self.events.writerow([seconds, "robot", text])
-        elif kind in (FAST, SLOW) and kind in self.columns:
+        elif kind in (FAST, SLOW, WHEELS) and kind in self.columns:
             values = struct.unpack(f"<{len(data) // 4}f", data)
             if len(values) != len(self.columns[kind]):
                 return
@@ -171,7 +181,8 @@ class Recording:
 
     def save_info(self, damaged):
         self.info["duration_s"] = round(self.clock.seconds, 1)
-        self.info["lines"] = {"fast": self.lines[FAST], "slow": self.lines[SLOW], "can": self.lines[CAN]}
+        self.info["lines"] = {"fast": self.lines[FAST], "slow": self.lines[SLOW], "can": self.lines[CAN],
+                              "wheels": self.lines[WHEELS]}
         lost = self.last_slow.get("log_lines_lost", 0)
         self.info["lost_lines"] = 0 if math.isnan(lost) else int(lost)
         self.info["damaged_messages"] = damaged
@@ -194,6 +205,43 @@ def git(*arguments):
         return ""
 
 
+def other_programs(port):
+    """Names of the other programs that use this port, for example the PlatformIO monitor."""
+    try:
+        lines = subprocess.run(["lsof", "-F", "pc", port], capture_output=True, text=True, timeout=5).stdout.split("\n")
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    programs = []
+    for process, name in zip(lines, lines[1:]):
+        if process.startswith("p") and name.startswith("c") and process[1:] != str(os.getpid()):
+            programs.append(f"{name[1:]} ({process[1:]})")
+    return programs
+
+
+def connect(port):
+    programs = other_programs(port)
+    if programs:
+        raise serial.SerialException("the USB port is already used by " + ", ".join(programs) +
+                                     ".\nClose the PlatformIO monitor (trash icon of its terminal), then try again")
+    return serial.Serial(port, 115200, timeout=0.05, write_timeout=1)
+
+
+def reconnect(robot, port):
+    """Tries for 10 s, for example after an unplugged cable. Returns None if it does not work."""
+    try:
+        robot.close()
+    except (serial.SerialException, OSError):
+        pass
+    for _ in range(20):
+        time.sleep(0.5)
+        try:
+            return connect(port)
+        except (serial.SerialException, OSError) as error:
+            reason = error
+    print(f"Recording stopped: {reason}")
+    return None
+
+
 def find_port():
     ports = [p.device for p in list_ports.comports() if p.vid == ESPRESSIF_USB]
     if not ports:
@@ -205,20 +253,21 @@ def main():
     parser = argparse.ArgumentParser(description="Records the measurements of the robot in logs/.")
     parser.add_argument("name", nargs="*", help="name of the test, for example legs_extended")
     parser.add_argument("--can", action="store_true", help="also save every CAN message")
+    parser.add_argument("--wheels", action="store_true", help="also save the wheels 1000 times per second")
     parser.add_argument("--port", help="serial port (found automatically by default)")
     parser.add_argument("--logs", type=Path, default=PROJECT / "logs", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
 
     port = arguments.port or find_port()
     try:
-        robot = serial.Serial(port, 115200, timeout=0.05, write_timeout=1)
-    except serial.SerialException as error:
-        sys.exit(f"Cannot open {port}. Close the PlatformIO monitor first.\n{error}")
+        robot = connect(port)
+    except (serial.SerialException, OSError) as error:
+        sys.exit(f"Cannot record: {error}")
 
     now = datetime.now()
     name = re.sub(r"[^\w-]+", "_", " ".join(arguments.name)).strip("_")
     folder = arguments.logs / (now.strftime("%Y-%m-%d_%Hh%Mm%S") + (f"_{name}" if name else ""))
-    recording = Recording(folder, arguments.can)
+    recording = Recording(folder, arguments.can, arguments.wheels)
     recording.info = {
         "test": name,
         "date": now.isoformat(timespec="seconds"),
@@ -227,16 +276,25 @@ def main():
     }
 
     decoder = Decoder()
-    ask = b"LOGCAN\n" if arguments.can else b"LOG\n"
+    ask = b"LOG" + b" CAN" * arguments.can + b" WHEELS" * arguments.wheels + b"\n"
     last_ask = last_print = 0.0
     print(f"Recording in {folder.relative_to(arguments.logs.parent)}. Press Ctrl+C to stop.")
 
     try:
         while True:
-            if time.monotonic() - last_ask >= 1:
-                last_ask = time.monotonic()
-                robot.write(ask if recording.columns else ask + b"LOGINFO\n")
-            for kind, data in decoder.feed(robot.read(max(1, robot.in_waiting))):
+            try:
+                if time.monotonic() - last_ask >= 1:
+                    last_ask = time.monotonic()
+                    robot.write(ask if recording.columns else ask + b"LOGINFO\n")
+                received = robot.read(max(1, robot.in_waiting))
+            except (serial.SerialException, OSError) as error:
+                print(f"\nUSB problem: {error}")
+                robot = reconnect(robot, port)
+                if robot is None:
+                    break
+                print("Connected again.")
+                continue
+            for kind, data in decoder.feed(received):
                 recording.add(kind, data)
             if time.monotonic() - last_print >= 1:
                 last_print = time.monotonic()
@@ -248,19 +306,22 @@ def main():
                 print("\r" + state.ljust(78), end="", flush=True)
     except KeyboardInterrupt:
         print()
-    except (serial.SerialException, OSError):
-        print("\nThe robot was disconnected.")
     finally:
         try:
-            robot.write(b"LOGSTOP\n")
-            robot.close()
+            if robot:
+                robot.write(b"LOGSTOP\n")
+                robot.close()
         except (serial.SerialException, OSError):
             pass
         recording.save_info(decoder.damaged)
         recording.close()
 
     if not recording.lines[FAST]:
-        print("No measurement received. Is the last version of the main program on the robot?")
+        if recording.texts:
+            print("No measurement received, only text: see events.csv. Is the main program on the robot, up to date?")
+        else:
+            shutil.rmtree(folder)
+            print("Nothing received, so nothing was saved. Is the main program on the robot, up to date?")
         return
     page = report.write(folder)
     size = sum(f.stat().st_size for f in folder.iterdir()) / 1e6

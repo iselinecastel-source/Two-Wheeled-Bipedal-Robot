@@ -4,6 +4,8 @@
 #include <SimpleFOC.h>
 #include <SPI.h>
 #include "wheel_motor.h"
+#include "encoder.h"
+#include "logger.h"
 
 // 11 pole pairs
 BLDCMotor motor = BLDCMotor(11);
@@ -22,10 +24,8 @@ const float SUPPLY_VOLTAGE = 12;
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
 BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
 
-const int CHIP_SELECT_1 = 4;
-const int CHIP_SELECT_2 = 15;
-MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, CHIP_SELECT_1);
-MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, CHIP_SELECT_2);
+WheelEncoder sensor(4);    // chip select pin
+WheelEncoder sensor2(15);
 
 static bool driver1_ok = false;
 static bool driver2_ok = false;
@@ -41,11 +41,8 @@ static volatile float measured_speed = 0;
 static volatile uint32_t passes = 0;
 static volatile uint32_t slowest_pass = 0;   // [us]
 
-// Magnet measurements of the two encoders, for the logs
-struct Magnet {
-  volatile uint16_t gain, magnitude;
-};
-static Magnet magnet1, magnet2;
+// Magnet strength of the two encoders, for the logs
+static uint16_t gain1 = 0, magnitude1 = 0, gain2 = 0, magnitude2 = 0;
 static volatile bool magnets_wanted = false;
 
 // Aligns the encoder with the motor (the wheel moves slightly).
@@ -108,26 +105,6 @@ void wheel_motor_align() {
     delay(10);
 }
 
-// The encoder answers a request in the next exchange, hence the two passes
-static uint16_t read_encoder_register(int chip_select, uint16_t request) {
-  uint16_t value = 0;
-  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
-  for (int i = 0; i < 2; i++) {
-    digitalWrite(chip_select, LOW);
-    delayMicroseconds(1);
-    value = SPI.transfer16(request);
-    digitalWrite(chip_select, HIGH);
-    delayMicroseconds(10);
-  }
-  SPI.endTransaction();
-  return value & 0x3FFF;
-}
-
-static void read_magnet(int chip_select, Magnet &magnet) {
-  magnet.gain = read_encoder_register(chip_select, 0x7FFD) & 0xFF;
-  magnet.magnitude = read_encoder_register(chip_select, 0x7FFE);
-}
-
 void wheel_motor_move() {
   static bool on = false;
 
@@ -139,8 +116,8 @@ void wheel_motor_move() {
 
   // Only while the wheels are off, because it takes a few passes of time
   if (magnets_wanted && !on) {
-    read_magnet(CHIP_SELECT_1, magnet1);
-    read_magnet(CHIP_SELECT_2, magnet2);
+    sensor.read_magnet(gain1, magnitude1);
+    sensor2.read_magnet(gain2, magnitude2);
     magnets_wanted = false;
   }
 
@@ -179,6 +156,32 @@ void wheel_motor_move() {
   motor2.move(speed2_wanted);
 
   measured_speed = (WHEEL_1_DIRECTION * motor.shaft_velocity + WHEEL_2_DIRECTION * motor2.shaft_velocity) / 2;
+
+  // Without its encoder, a motor would push in a fixed direction and heat up
+  if (sensor.lost()) wheel1_ok = false;
+  if (sensor2.lost()) wheel2_ok = false;
+  if (!wheel1_ok || !wheel2_ok) {
+    motor.disable();
+    motor2.disable();
+    on = false;
+  }
+
+  // 1000 times per second when record.py asks for it: vibrations are too fast for the 100 Hz log
+  static uint32_t last_log = 0;
+  if (now - last_log >= 1000) {
+    last_log = now;
+    LogWheels log;
+    log.wheel1_angle_rad = motor.shaft_angle;
+    log.wheel1_speed_rads = motor.shaft_velocity;
+    log.wheel1_target_rads = motor.target;
+    log.wheel1_voltage_v = motor.voltage.q;
+    log.wheel2_angle_rad = motor2.shaft_angle;
+    log.wheel2_speed_rads = motor2.shaft_velocity;
+    log.wheel2_target_rads = motor2.target;
+    log.wheel2_voltage_v = motor2.voltage.q;
+    log_wheels(log);
+  }
+
   passes = passes + 1;
 }
 
@@ -218,9 +221,11 @@ void wheel_motor_log(LogFast &log) {
 void wheel_motor_log(LogSlow &log) {
   log.wheel_loop_slowest_us = slowest_pass;
   slowest_pass = 0;
-  log.encoder1_gain = magnet1.gain;
-  log.encoder1_magnitude = magnet1.magnitude;
-  log.encoder2_gain = magnet2.gain;
-  log.encoder2_magnitude = magnet2.magnitude;
+  log.encoder1_gain = gain1;
+  log.encoder1_magnitude = magnitude1;
+  log.encoder2_gain = gain2;
+  log.encoder2_magnitude = magnitude2;
+  log.encoder1_errors = sensor.errors();
+  log.encoder2_errors = sensor2.errors();
   magnets_wanted = true;   // for the next time
 }
