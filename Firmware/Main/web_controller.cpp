@@ -45,14 +45,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     #runBtn.running { background:#b62324 !important; }
     #topBar button:disabled { opacity:0.35; }
 
-    /* ---- Reglage des gains ---- */
+    /* ---- Gains ---- */
     #gainsPanel {
       display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:48px 12px 16px;
       flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:6px 28px;
     }
     #gainsPanel.open { display:flex; }
 
-    /* ---- Calibration du zero et raideur des hanches ---- */
+    /* ---- Zero calibration and maximum height ---- */
     #zerosPanel {
       display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:50px 10px 20px;
       flex-direction:column; align-items:center; justify-content:center; gap:12px;
@@ -207,8 +207,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   <div id="topBar">
     <button id="gainsBtn">Gains</button>
     <button id="zerosBtn">Zeros</button>
-    <div id="status" class="disconnected">Connexion...</div>
-    <button id="initBtn" disabled>Reinit</button>
+    <div id="status" class="disconnected">Connecting...</div>
+    <button id="initBtn" disabled>Re-init</button>
     <button id="runBtn" disabled>START</button>
   </div>
 
@@ -216,21 +216,21 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
   <div id="zerosPanel">
     <div id="zeroPoints"></div>
-    <button id="zeroBtn" disabled>Calibrer le zero ici</button>
+    <button id="zeroBtn" disabled>Set zero here</button>
     <div id="zeroHelp"></div>
     <div id="hipSettings">
       <div class="gain-row">
         <span class="gain-title">Max<br><span id="maxAngle">-</span></span>
         <button class="gain-btn" id="maxDown" disabled>&#9660;</button>
         <button class="gain-btn" id="maxUp" disabled>&#9650;</button>
-        <button class="gain-btn" id="maxBtn" disabled>Max ici</button>
+        <button class="gain-btn" id="maxBtn" disabled>Set max</button>
       </div>
     </div>
   </div>
 
   <div id="rotateWarning">
     <div class="icon">&#128241;&#8635;</div>
-    <div>Tourne ton telephone en mode paysage</div>
+    <div>Turn your phone to landscape mode</div>
   </div>
 
   <div class="controller-layout">
@@ -298,9 +298,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   function connect() {
     ws = new WebSocket(`ws://${location.hostname}/ws`);
     ws.onmessage = e => showGains(JSON.parse(e.data));
-    ws.onopen = () => { statusEl.textContent = "Connecte"; statusEl.className = "connected"; };
+    ws.onopen = () => { statusEl.textContent = "Connected"; statusEl.className = "connected"; };
     ws.onclose = () => {
-      statusEl.textContent = "Deconnecte - reconnexion...";
+      statusEl.textContent = "Disconnected - reconnecting...";
       statusEl.className = "disconnected";
       showGains(null);
       setTimeout(connect, 1000);
@@ -314,10 +314,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const runBtn = document.getElementById('runBtn');
   const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
-    'Angle, km/h max': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
-    'Vitesse, raideur hanches': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 }
+    'Angle, max km/h': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
+    'Speed, hip stiffness': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 }
   };
-  const GAIN_LABELS = { HS:'HAN', KM:'MAX' };
+  const GAIN_LABELS = { HS:'HIP', KM:'MAX' };
   const HEIGHTS = [0, 25, 50, 75, 100];
   const gainValues = {}, gainRows = {};
   let gainHeight = null;   // index of the height shown, null for the base gains
@@ -329,7 +329,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
   const gainsTitle = document.createElement('div');
   gainsTitle.id = 'gainsTitle';
-  gainsTitle.innerHTML = '<span></span><button id="toBase">Gains de base</button><button id="toZeros">Retour</button>';
+  gainsTitle.innerHTML = '<span></span><button id="toBase">Base gains</button><button id="toZeros">Back</button>';
   gainsPanel.appendChild(gainsTitle);
   const sendGain = (name, change) => sendCommand((gainHeight === null ? '' : `G${gainHeight}:`) + name + change);
 
@@ -364,7 +364,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     const point = document.createElement('div');
     point.className = 'zero-point';
     point.innerHTML = `<span class="zero-height">${height} %</span><span class="zero-angle">-</span>
-      <button class="zero-go" disabled>Aller</button><button class="zero-gains" disabled>Gains</button>`;
+      <button class="zero-go" disabled>Go</button><button class="zero-gains" disabled>Gains</button>`;
     point.querySelector('.zero-gains').addEventListener('click', () => openPanel(gainsPanel, i));
     point.querySelector('button').addEventListener('click', () => sendCommand('H' + height));
     document.getElementById('zeroPoints').appendChild(point);
@@ -387,7 +387,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       const own = !!robot && robot.custom[i] !== null;
       const gainsOfPoint = point.querySelector('.zero-gains');
       gainsOfPoint.classList.toggle('own', own);
-      gainsOfPoint.textContent = own ? 'Perso' : 'Base';
+      gainsOfPoint.textContent = own ? 'Custom' : 'Base';
     });
     const measuring = !!robot && robot.zeroProgress >= 0;
     document.getElementById('maxAngle').textContent = robot ? robot.maxAngle.toFixed(1) + '\u00b0' : '-';
@@ -396,18 +396,18 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     const free = !!robot && robot.released;   // legs moved by hand, from where they were locked
     maxBtn.disabled = !(canSetMax || free) || Math.min(robot.leg1, robot.leg2) < 7;
     zeroBtn.disabled = !robot || !robot.running || !here || measuring;
-    zeroBtn.textContent = measuring ? `Mesure ${robot.zeroProgress} %` : 'Calibrer le zero ici';
+    zeroBtn.textContent = measuring ? `Measuring ${robot.zeroProgress} %` : 'Set zero here';
     zeroHelp.textContent = !robot ? '' :
-      robot.hipFault ? 'Hanches : ' + robot.hipFault :
-      robot.blocked ? 'Une jambe est bloquee' :
-      free ? `Jambes libres : ${robot.leg1.toFixed(1)}\u00b0 et ${robot.leg2.toFixed(1)}\u00b0. En haut : "Max ici". Puis en bas : "Verrouiller"` :
-      robot.stiffness === null && robot.hips && !robot.running ? 'Raideur a mesurer : robot tenu debout, roues au sol, monte un peu avec \u25b2' :
-      !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Au-dessus du max : "Max ici" efface les zeros' :
-      !robot.running ? 'START pour calibrer. Max : tiens le robot, monte avec \u25b2, puis "Max ici"' :
-      measuring ? 'Ne touche pas le robot' :
-      robot.waiting ? 'Les jambes attendent que le robot soit stable' :
-      robot.unsaved ? 'Sera enregistre au prochain STOP' :
-      `Hauteur ${robot.height.toFixed(0)} %` + (here ? '' : ' : va sur une des 5 hauteurs');
+      robot.hipFault ? 'Hips: ' + robot.hipFault :
+      robot.blocked ? 'A leg is blocked' :
+      free ? `Legs free: ${robot.leg1.toFixed(1)}\u00b0 and ${robot.leg2.toFixed(1)}\u00b0. At the top: "Set max". Then at the bottom: "Lock"` :
+      robot.stiffness === null && robot.hips && !robot.running ? 'Stiffness not measured yet: hold the robot upright, wheels on the ground, and raise it a little with \u25b2' :
+      !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Above the max: "Set max" erases the zeros' :
+      !robot.running ? 'START to calibrate. Max: hold the robot, raise it with \u25b2, then "Set max"' :
+      measuring ? 'Do not touch the robot' :
+      robot.waiting ? 'The legs wait until the robot is stable' :
+      robot.unsaved ? 'Will be saved at the next STOP' :
+      `Height ${robot.height.toFixed(0)} %` + (here ? '' : ': go to one of the 5 heights');
   }
 
   // Shows what the robot really uses, null when it is not connected
@@ -422,30 +422,30 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
     gainRows.KM.style.display = gainHeight === null ? '' : 'none';   // same speed at every height
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
-    gainsTitle.querySelector('span').textContent = gainHeight === null ? 'Gains de base, a toutes les hauteurs' + (gains && gains.unsaved ? ' (enregistres au prochain STOP)' : '')
-      : `Gains a ${HEIGHTS[gainHeight]} % : ` + (own ? 'personnalises' : 'base, change une valeur pour personnaliser');
+    gainsTitle.querySelector('span').textContent = gainHeight === null ? 'Base gains, for every height' + (gains && gains.unsaved ? ' (saved at the next STOP)' : '')
+      : `Gains at ${HEIGHTS[gainHeight]} %: ` + (own ? 'custom' : 'base, change a value to customize');
     document.getElementById('toBase').style.display = own ? '' : 'none';
     document.getElementById('toZeros').style.display = gainHeight === null ? 'none' : '';
     const problems = [];
-    if (gains && !gains.wheel1) problems.push('Roue 1');
-    if (gains && !gains.wheel2) problems.push('Roue 2');
+    if (gains && !gains.wheel1) problems.push('Wheel 1');
+    if (gains && !gains.wheel2) problems.push('Wheel 2');
     if (gains && !gains.imu) problems.push('IMU');
-    if (gains && !gains.hips) problems.push('Hanches');
+    if (gains && !gains.hips) problems.push('Hips');
     runBtn.disabled = !gains || gains.initializing || problems.length > 0;
-    initBtn.textContent = gains && gains.released ? 'Verrouiller' : 'Reinit';
+    initBtn.textContent = gains && gains.released ? 'Lock' : 'Re-init';
     initBtn.disabled = !gains || gains.initializing || gains.running;
     const running = !!gains && gains.running;
     runBtn.textContent = running ? 'STOP' : 'START';
     if (gains) {
-      statusEl.textContent = gains.initializing ? 'Initialisation, ne pas bouger' :
-        gains.released ? 'Jambes libres : regle la hauteur, puis verrouille' :
-        gains.lifted ? 'En l\'air : repose-le droit' :
-        problems.length ? 'Pas pret : ' + problems.join(', ') + ' (Reinit pour reessayer)' : 'Connecte';
+      statusEl.textContent = gains.initializing ? 'Initializing, keep still' :
+        gains.released ? 'Legs free: set the height, then lock' :
+        gains.lifted ? 'In the air: put it down upright' :
+        problems.length ? 'Not ready: ' + problems.join(', ') + ' (Re-init to try again)' : 'Connected';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
-      debugEl.textContent = `Hauteur ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s | `
-        + `Boucle roues ${gains.focRate} Hz | Hanches ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
-        + (gains.hipFault ? ` | HANCHES : ${gains.hipFault}` : '');
+      debugEl.textContent = `Height ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)} deg | Wheels ${show(gains.speed)} rad/s | Command ${show(gains.command)} rad/s | `
+        + `Wheel loop ${gains.focRate} Hz | Hips ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
+        + (gains.hipFault ? ` | HIPS: ${gains.hipFault}` : '');
     }
     runBtn.classList.toggle('running', running);
   }
@@ -461,8 +461,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     debugEl.style.display = panel && innerHeight < 315 ? 'none' : '';   // no room for both
     gainsPanel.classList.toggle('open', panel === gainsPanel);
     zerosPanel.classList.toggle('open', panel === zerosPanel);
-    gainsBtn.textContent = panel === gainsPanel && height === null ? 'Manette' : 'Gains';
-    zerosBtn.textContent = panel === zerosPanel ? 'Manette' : 'Zeros';
+    gainsBtn.textContent = panel === gainsPanel && height === null ? 'Gamepad' : 'Gains';
+    zerosBtn.textContent = panel === zerosPanel ? 'Gamepad' : 'Zeros';
   }
   for (const [button, panel] of [[gainsBtn, gainsPanel], [zerosBtn, zerosPanel]])
     button.addEventListener('pointerdown', () => openPanel(panel.classList.contains('open') && gainHeight === null ? null : panel));
@@ -476,7 +476,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   }
   setInterval(sendState, 50); // 20Hz
 
-  // ==================== STICKS ANALOGIQUES ====================
+  // ==================== ANALOG STICKS ====================
   function bindStick(zone, knob, xKey, yKey) {
     let activeId = null;
 
@@ -520,7 +520,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindStick(document.getElementById('leftStickZone'), document.getElementById('leftStick'), 'lx', 'ly');
   bindStick(document.getElementById('rightStickZone'), document.getElementById('rightStick'), 'rx', 'ry');
 
-  // ==================== GACHETTES ANALOGIQUES L2/R2 ====================
+  // ==================== ANALOG TRIGGERS L2/R2 ====================
   function bindTrigger(bar, fill, valueEl, key) {
     let activeId = null;
 
@@ -557,7 +557,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindTrigger(document.getElementById('l2Bar'), document.getElementById('l2Fill'), document.getElementById('l2Value'), 'l2');
   bindTrigger(document.getElementById('r2Bar'), document.getElementById('r2Fill'), document.getElementById('r2Value'), 'r2');
 
-  // ==================== BOUTONS DIGITAUX (L1/R1, face, D-pad) ====================
+  // ==================== DIGITAL BUTTONS (L1/R1, face, D-pad) ====================
   function bindButton(el, key) {
     let activeId = null;
     const press = e => {
@@ -604,7 +604,7 @@ void handleMessage(char* json) {
   DeserializationError err = deserializeJson(doc, json);
 
   if (err) {
-    Serial.print("[ERREUR JSON] ");
+    Serial.print("[JSON ERROR] ");
     Serial.println(err.c_str());
   }
 
@@ -636,7 +636,7 @@ void handleMessage(char* json) {
   controller.lastUpdate = millis();
   if (verbose_state) {
     Serial.printf(
-      "[RECU] LX:%.2f LY:%.2f RX:%.2f RY:%.2f | L2:%3d R2:%3d | L1:%d R1:%d | TRI:%d CIR:%d CRO:%d SQR:%d | DPAD U:%d D:%d L:%d R:%d\n",
+      "[RECEIVED] LX:%.2f LY:%.2f RX:%.2f RY:%.2f | L2:%3d R2:%3d | L1:%d R1:%d | TRI:%d CIR:%d CRO:%d SQR:%d | DPAD U:%d D:%d L:%d R:%d\n",
       controller.lx, controller.ly, controller.rx, controller.ry,
       controller.l2, controller.r2,
       controller.l1, controller.r1,
@@ -651,9 +651,9 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
 
   if (type == WS_EVT_CONNECT) {
     phone_connected = true;
-    Serial.printf("[WS] Client connecte, IP: %s\n", client->remoteIP().toString().c_str());
+    Serial.printf("[WS] Client connected, IP: %s\n", client->remoteIP().toString().c_str());
   } else if (type == WS_EVT_DISCONNECT) {
-    Serial.println("[WS] Client deconnecte");
+    Serial.println("[WS] Client disconnected");
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo *info = (AwsFrameInfo*)arg;
     if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
@@ -670,15 +670,15 @@ void web_controller_init(bool verbose) {
   verbose_state = verbose;
 
   if (verbose) {
-      Serial.println("\n=== ESP32-S3 : Manette DS4 Web Controller ===");
+      Serial.println("\n=== ESP32-S3: DS4 web controller ===");
     }
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
 
   if (verbose) {
-      Serial.printf(">>> Point d'acces WiFi cree : %s\n", AP_SSID);
-      Serial.print(">>> IP a rentrer dans le navigateur du telephone : ");
+      Serial.printf(">>> Wi-Fi access point created: %s\n", AP_SSID);
+      Serial.print(">>> IP to open in the browser of the phone: ");
       Serial.println(WiFi.softAPIP());
     }
 
@@ -692,7 +692,7 @@ void web_controller_init(bool verbose) {
   server.begin();
 
   if (verbose) {
-      Serial.println(">>> Serveur demarre. Connecte-toi au WiFi puis ouvre http://192.168.4.1 EN MODE PAYSAGE\n");
+      Serial.println(">>> Server started. Connect to the Wi-Fi, then open http://192.168.4.1 in landscape mode\n");
       delay(5000);
     }
 }

@@ -147,11 +147,11 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   </style>
 </head>
 <body>
-  <div id="status" class="disconnected">Connexion...</div>
+  <div id="status" class="disconnected">Connecting...</div>
 
   <div id="rotateWarning">
     <div class="icon">&#128241;&#8635;</div>
-    <div>Tourne ton telephone en mode paysage</div>
+    <div>Turn your phone to landscape mode</div>
   </div>
 
   <div class="controller-layout">
@@ -218,9 +218,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   let ws;
   function connect() {
     ws = new WebSocket(`ws://${location.hostname}/ws`);
-    ws.onopen = () => { statusEl.textContent = "Connecte"; statusEl.className = "connected"; };
+    ws.onopen = () => { statusEl.textContent = "Connected"; statusEl.className = "connected"; };
     ws.onclose = () => {
-      statusEl.textContent = "Deconnecte - reconnexion...";
+      statusEl.textContent = "Disconnected - reconnecting...";
       statusEl.className = "disconnected";
       setTimeout(connect, 1000);
     };
@@ -237,7 +237,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   }
   setInterval(sendState, 50); // 20Hz
 
-  // ==================== STICKS ANALOGIQUES ====================
+  // ==================== ANALOG STICKS ====================
   function bindStick(zone, knob, xKey, yKey) {
     let activeId = null;
 
@@ -281,7 +281,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindStick(document.getElementById('leftStickZone'), document.getElementById('leftStick'), 'lx', 'ly');
   bindStick(document.getElementById('rightStickZone'), document.getElementById('rightStick'), 'rx', 'ry');
 
-  // ==================== GACHETTES ANALOGIQUES L2/R2 ====================
+  // ==================== ANALOG TRIGGERS L2/R2 ====================
   function bindTrigger(bar, fill, valueEl, key) {
     let activeId = null;
 
@@ -318,7 +318,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindTrigger(document.getElementById('l2Bar'), document.getElementById('l2Fill'), document.getElementById('l2Value'), 'l2');
   bindTrigger(document.getElementById('r2Bar'), document.getElementById('r2Fill'), document.getElementById('r2Value'), 'r2');
 
-  // ==================== BOUTONS DIGITAUX (L1/R1, face, D-pad) ====================
+  // ==================== DIGITAL BUTTONS (L1/R1, face, D-pad) ====================
   function bindButton(el, key) {
     let activeId = null;
     const press = e => {
@@ -359,9 +359,9 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
                AwsEventType type, void *arg, uint8_t *data, size_t len) {
 
   if (type == WS_EVT_CONNECT) {
-    Serial.printf("[WS] Client connecte, IP: %s\n", client->remoteIP().toString().c_str());
+    Serial.printf("[WS] Client connected, IP: %s\n", client->remoteIP().toString().c_str());
   } else if (type == WS_EVT_DISCONNECT) {
-    Serial.println("[WS] Client deconnecte");
+    Serial.println("[WS] Client disconnected");
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo *info = (AwsFrameInfo*)arg;
     if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
@@ -376,7 +376,7 @@ void handleMessage(char* json) {
   DeserializationError err = deserializeJson(doc, json);
 
   if (err) {
-    Serial.print("[ERREUR JSON] ");
+    Serial.print("[JSON ERROR] ");
     Serial.println(err.c_str());
     return;
   }
@@ -400,7 +400,7 @@ void handleMessage(char* json) {
   controller.lastUpdate = millis();
 
   Serial.printf(
-    "[RECU] LX:%.2f LY:%.2f RX:%.2f RY:%.2f | L2:%3d R2:%3d | L1:%d R1:%d | TRI:%d CIR:%d CRO:%d SQR:%d | DPAD U:%d D:%d L:%d R:%d\n",
+    "[RECEIVED] LX:%.2f LY:%.2f RX:%.2f RY:%.2f | L2:%3d R2:%3d | L1:%d R1:%d | TRI:%d CIR:%d CRO:%d SQR:%d | DPAD U:%d D:%d L:%d R:%d\n",
     controller.lx, controller.ly, controller.rx, controller.ry,
     controller.l2, controller.r2,
     controller.l1, controller.r1,
@@ -413,13 +413,13 @@ void handleMessage(char* json) {
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Serial.println("\n=== ESP32-S3 : Manette DS4 Web Controller ===");
+  Serial.println("\n=== ESP32-S3: DS4 web controller ===");
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
 
-  Serial.printf(">>> Point d'acces WiFi cree : %s\n", AP_SSID);
-  Serial.print(">>> IP a rentrer dans le navigateur du telephone : ");
+  Serial.printf(">>> Wi-Fi access point created: %s\n", AP_SSID);
+  Serial.print(">>> IP to open in the browser of the phone: ");
   Serial.println(WiFi.softAPIP());
 
   ws.onEvent(onWsEvent);
@@ -430,7 +430,7 @@ void setup() {
   });
 
   server.begin();
-  Serial.println(">>> Serveur demarre. Connecte-toi au WiFi puis ouvre http://192.168.4.1 EN MODE PAYSAGE\n");
+  Serial.println(">>> Server started. Connect to the Wi-Fi, then open http://192.168.4.1 in landscape mode\n");
 }
 
 void loop() {

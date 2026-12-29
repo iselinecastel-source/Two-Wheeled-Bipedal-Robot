@@ -234,7 +234,7 @@ static void describe_fault() {
   ask<Get_Error_msg_t>(ODRV1_NODE_ID);
   wait_until([] { return odrv0_user_data.received_error && odrv1_user_data.received_error; }, 50);
 
-  int n = snprintf(fault, sizeof(fault), "Apres %lu s, min %.1f V, max %.1f A.",
+  int n = snprintf(fault, sizeof(fault), "After %lu s, min %.1f V, max %.1f A.",
                    (unsigned long)((millis() - holding_since) / 1000),
                    min(recent.voltage_min, previous.voltage_min),
                    max(recent.current_max, previous.current_max));
@@ -245,9 +245,9 @@ static void describe_fault() {
     if (is_holding(hip))
       continue;
     if (millis() - hip.last_heartbeat_time >= 1000)
-      n += snprintf(fault + n, sizeof(fault) - n, " H%d muette", i + 1);
+      n += snprintf(fault + n, sizeof(fault) - n, " H%d silent", i + 1);
     else
-      n += snprintf(fault + n, sizeof(fault) - n, " H%d etat %u err %lX/%lX/%lX", i + 1,
+      n += snprintf(fault + n, sizeof(fault) - n, " H%d state %u err %lX/%lX/%lX", i + 1,
                     (unsigned)hip.last_heartbeat.Axis_State,
                     (unsigned long)hip.last_heartbeat.Axis_Error,
                     hip.received_error ? (unsigned long)hip.last_error.Active_Errors : 0UL,
@@ -367,7 +367,7 @@ bool hip_motor_init() {
   odrv1.onStatus(onHeartbeat, &odrv1_user_data);
 
   if (!setupCan()) {
-    report_failure("Hip motors: CAN failed to start", "le bus CAN ne demarre pas");
+    report_failure("Hip motors: CAN failed to start", "the CAN bus does not start");
     return false;
   }
 
@@ -377,7 +377,7 @@ bool hip_motor_init() {
              odrv0_user_data.received_heartbeat ? "" : " 1",
              odrv1_user_data.received_heartbeat ? "" : " 2");
     char for_phone[96];
-    snprintf(for_phone, sizeof(for_phone), "pas de reponse du moteur%s%s : alimentation 24 V ou cable CAN ?",
+    snprintf(for_phone, sizeof(for_phone), "no answer from motor%s%s: 24 V supply or CAN cable?",
              odrv0_user_data.received_heartbeat ? "" : " 1",
              odrv1_user_data.received_heartbeat ? "" : " 2");
     report_failure(text, for_phone);
@@ -404,7 +404,7 @@ bool hip_motor_init() {
   odrv0_user_data.received_feedback = false;
   odrv1_user_data.received_feedback = false;
   if (!wait_until([] { return odrv0_user_data.received_feedback && odrv1_user_data.received_feedback; }, 1000)) {
-    report_failure("Hip motors: no position received", "pas de position recue");
+    report_failure("Hip motors: no position received", "no position received");
     return false;
   }
   hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;

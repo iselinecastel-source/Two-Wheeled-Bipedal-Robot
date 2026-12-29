@@ -7,9 +7,9 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
 > **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power. `SUPPLY_VOLTAGE` in `wheel_motor.cpp` and in the wheel tests must match the power supply: with a higher real voltage, the motors get more than the limits set in the code.
 
 1. Power the motors with the 24 V DC supply, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
-2. Keep the robot still while the gyroscope calibrates, best on the ground. If it moves, the calibration starts again, up to 5 times, then the phone shows that the IMU is not ready. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Reinit** on the phone to initialize everything again without restarting.
+2. Keep the robot still while the gyroscope calibrates, best on the ground. If it moves, the calibration starts again, up to 5 times, then the phone shows that the IMU is not ready. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Re-init** on the phone to initialize everything again without restarting.
 
-   **To place the legs by hand:** press `STOP`, **hold the robot**, then press **Reinit**. The legs become free. Move them, then press **Verrouiller**: they lock there and the robot initializes again. Lock them at their lowest position, because it becomes the 0 % height.
+   **To place the legs by hand:** press `STOP`, **hold the robot**, then press **Re-init**. The legs become free. Move them, then press **Lock**: they lock there and the robot initializes again. Lock them at their lowest position, because it becomes the 0 % height.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. When the robot is lifted, the wheels stop by themselves: the hips no longer carry its weight, or its lean stays wrong for 0.5 s. They start again once it is back on the ground and upright. After 30 s in the air, it needs a new `START`. The angle gains already have working values. To change them:
 
    | Command | Sets |
@@ -26,25 +26,25 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
 
 Do this before the calibration, because it erases the calibrated angles. By hand, with the wheels stopped:
 
-1. Lock the legs at their lowest position, **hold the robot**, then press **Reinit** to free them.
-2. Extend both legs as far as they go, and press **Max ici** in the **Zeros** section. 100 % is set 2° before the shorter of the two, so that the motors never push against the end of travel.
-3. Put the legs back at their lowest position and press **Verrouiller**.
+1. Lock the legs at their lowest position, **hold the robot**, then press **Re-init** to free them.
+2. Extend both legs as far as they go, and press **Set max** in the **Zeros** section. 100 % is set 2° before the shorter of the two, so that the motors never push against the end of travel.
+3. Put the legs back at their lowest position and press **Lock**.
 
-The motors can also do it: with the legs locked and the robot held, ▲ in this section can go above 100 % (45° at most). Stop before anything touches, then press **Max ici**.
+The motors can also do it: with the legs locked and the robot held, ▲ in this section can go above 100 % (45° at most). Stop before anything touches, then press **Set max**.
 
 ### Calibrate the balance angle
 
 In the **Zeros** section of the phone page, with the robot balancing on its own:
 
-1. Press **Aller** under a height and wait until the robot stands still.
-2. Press **Calibrer le zero ici** and do not touch the robot: it averages its pitch for 4 s.
+1. Press **Go** under a height and wait until the robot stands still.
+2. Press **Set zero here** and do not touch the robot: it averages its pitch for 4 s.
 3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
 
-The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HAN**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 2 = twice stiffer, the limit). Stiffer than that, the hip motors vibrate at about 60 Hz, mostly when the legs carry no weight. The gyroscope measures this vibration, and the balance loops pass it on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
+The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HIP**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 2 = twice stiffer, the limit). Stiffer than that, the hip motors vibrate at about 60 Hz, mostly when the legs carry no weight. The gyroscope measures this vibration, and the balance loops pass it on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
 
 ### Gains for each height
 
-By default, the **Gains** section applies to every height. In the **Zeros** section, the **Base** button of a height opens its own gains: change a value, and this height gets its own copy (the button shows **Perso**). Between two heights, the gains change progressively. **Gains de base** goes back to the common ones.
+By default, the **Gains** section applies to every height. In the **Zeros** section, the **Base** button of a height opens its own gains: change a value, and this height gets its own copy (the button shows **Custom**). Between two heights, the gains change progressively. **Base gains** goes back to the common ones.
 
 ### What is saved
 
