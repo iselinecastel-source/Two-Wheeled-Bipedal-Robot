@@ -22,9 +22,10 @@ const float SUPPLY_VOLTAGE = 12;
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
 BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
 
-// Chip select pins 4 and 15
-MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, 4);
-MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, 15);
+const int CHIP_SELECT_1 = 4;
+const int CHIP_SELECT_2 = 15;
+MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, CHIP_SELECT_1);
+MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, CHIP_SELECT_2);
 
 static bool driver1_ok = false;
 static bool driver2_ok = false;
@@ -38,6 +39,14 @@ static volatile float speed1_wanted = 0;
 static volatile float speed2_wanted = 0;
 static volatile float measured_speed = 0;
 static volatile uint32_t passes = 0;
+static volatile uint32_t slowest_pass = 0;   // [us]
+
+// Magnet measurements of the two encoders, for the logs
+struct Magnet {
+  volatile uint16_t gain, magnitude;
+};
+static Magnet magnet1, magnet2;
+static volatile bool magnets_wanted = false;
 
 // Aligns the encoder with the motor (the wheel moves slightly).
 // With too much friction the wheel does not move and this fails, so each try pushes a bit harder.
@@ -99,8 +108,41 @@ void wheel_motor_align() {
     delay(10);
 }
 
+// The encoder answers a request in the next exchange, hence the two passes
+static uint16_t read_encoder_register(int chip_select, uint16_t request) {
+  uint16_t value = 0;
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(chip_select, LOW);
+    delayMicroseconds(1);
+    value = SPI.transfer16(request);
+    digitalWrite(chip_select, HIGH);
+    delayMicroseconds(10);
+  }
+  SPI.endTransaction();
+  return value & 0x3FFF;
+}
+
+static void read_magnet(int chip_select, Magnet &magnet) {
+  magnet.gain = read_encoder_register(chip_select, 0x7FFD) & 0xFF;
+  magnet.magnitude = read_encoder_register(chip_select, 0x7FFE);
+}
+
 void wheel_motor_move() {
   static bool on = false;
+
+  static uint32_t last_pass = micros();
+  uint32_t now = micros();
+  if (now - last_pass > slowest_pass)
+    slowest_pass = now - last_pass;
+  last_pass = now;
+
+  // Only while the wheels are off, because it takes a few passes of time
+  if (magnets_wanted && !on) {
+    read_magnet(CHIP_SELECT_1, magnet1);
+    read_magnet(CHIP_SELECT_2, magnet2);
+    magnets_wanted = false;
+  }
 
   if (align_wanted) {
     wheel1_ok = driver1_ok && align(motor);
@@ -159,4 +201,26 @@ float wheel_speed() {
 
 uint32_t wheel_motor_passes() {
   return passes;
+}
+
+void wheel_motor_log(LogFast &log) {
+  log.wheel1_pos_rad = WHEEL_1_DIRECTION * motor.shaft_angle;
+  log.wheel1_speed_rads = WHEEL_1_DIRECTION * motor.shaft_velocity;
+  log.wheel1_target_rads = WHEEL_1_DIRECTION * speed1_wanted;
+  log.wheel1_voltage_v = WHEEL_1_DIRECTION * motor.voltage.q;
+  log.wheel2_pos_rad = WHEEL_2_DIRECTION * motor2.shaft_angle;
+  log.wheel2_speed_rads = WHEEL_2_DIRECTION * motor2.shaft_velocity;
+  log.wheel2_target_rads = WHEEL_2_DIRECTION * speed2_wanted;
+  log.wheel2_voltage_v = WHEEL_2_DIRECTION * motor2.voltage.q;
+  log.wheels_speed_rads = measured_speed;
+}
+
+void wheel_motor_log(LogSlow &log) {
+  log.wheel_loop_slowest_us = slowest_pass;
+  slowest_pass = 0;
+  log.encoder1_gain = magnet1.gain;
+  log.encoder1_magnitude = magnet1.magnitude;
+  log.encoder2_gain = magnet2.gain;
+  log.encoder2_magnitude = magnet2.magnitude;
+  magnets_wanted = true;   // for the next time
 }

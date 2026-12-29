@@ -1,0 +1,38 @@
+#pragma once
+#include <math.h>
+
+// Columns of the log files. To add one: add a line here, then fill it where the value is known.
+// The names are sent to the computer, so Tools/record.py does not need to change.
+//
+// Signs are the ones used by the balance loops: a negative wheel speed drives forward.
+// Hip positions and speeds are the ones of the motor, before the gearbox.
+
+// 100 times per second
+#define FAST_FIELDS(X) \
+  X(accel_x_mps2) X(accel_y_mps2) X(accel_z_mps2) \
+  X(gyro_x_rads) X(gyro_y_rads) X(gyro_z_rads) \
+  X(pitch_deg) X(pitch_from_accel_deg) X(pitch_rate_degs) \
+  X(wheel1_pos_rad) X(wheel1_speed_rads) X(wheel1_target_rads) X(wheel1_voltage_v) \
+  X(wheel2_pos_rad) X(wheel2_speed_rads) X(wheel2_target_rads) X(wheel2_voltage_v) \
+  X(wheels_speed_rads) \
+  X(hip1_pos_turns) X(hip1_target_turns) X(hip1_speed_turns_s) X(hip1_current_a) X(hip1_current_target_a) \
+  X(hip2_pos_turns) X(hip2_target_turns) X(hip2_speed_turns_s) X(hip2_current_a) X(hip2_current_target_a) \
+  X(hip1_supply_v) X(hip1_supply_a) X(hip2_supply_v) X(hip2_supply_a) \
+  X(speed_p_deg) X(speed_i_deg) X(lean_target_deg) \
+  X(angle_p_rads) X(angle_i_rads) X(angle_d_rads) X(command_rads) \
+  X(joystick_forward) X(joystick_turn) \
+  X(running) X(ready) X(control_late_us)
+
+// Once per second. The encoder magnets are only measured while the wheels are off.
+#define SLOW_FIELDS(X) \
+  X(hip1_driver_temp_c) X(hip1_motor_temp_c) X(hip2_driver_temp_c) X(hip2_motor_temp_c) \
+  X(imu_temp_c) X(esp32_temp_c) \
+  X(encoder1_gain) X(encoder1_magnitude) X(encoder2_gain) X(encoder2_magnitude) \
+  X(hip1_state) X(hip1_error) X(hip2_state) X(hip2_error) \
+  X(wheel_loop_hz) X(wheel_loop_slowest_us) \
+  X(can_missed) X(can_errors) X(log_lines_lost) X(free_memory_bytes)
+
+#define LOG_FIELD(name) float name = NAN;
+struct LogFast { FAST_FIELDS(LOG_FIELD) };
+struct LogSlow { SLOW_FIELDS(LOG_FIELD) };
+#undef LOG_FIELD

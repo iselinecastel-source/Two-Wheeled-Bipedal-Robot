@@ -66,8 +66,12 @@ Firmware/Main/          Main firmware
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
   hip_motor.*           Hip motors (ODrive over CAN): hold the legs
+  logger.*              Sends the measurements to the computer
+  log_fields.h          Columns of the log files
   types.h               Shared data structures
 Tests/                  One independent program per component
+Tools/                  Recording script and graph page
+record                  Starts a recording
 platformio.ini          PlatformIO settings
 select_sketch.py        Lets PlatformIO build the test programs
 ```
@@ -118,6 +122,27 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
 4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it.
+
+## Record a test
+
+The robot can send its measurements to a computer over USB. In the project folder:
+
+```
+./record legs_extended
+```
+
+Ctrl+C stops the recording. Each test gets its own folder in `logs/`, which Git ignores:
+
+| File | Content |
+|---|---|
+| `report.html` | Graphs of the test, open it in a browser |
+| `info.json` | Gains, code version, settings, lines lost |
+| `fast.csv` | 100 lines per second: IMU, wheels, hips, each part of the controller, joystick |
+| `slow.csv` | 1 line per second: temperatures, encoder magnets, loop speed, errors |
+| `events.csv` | Commands, faults and messages of the robot |
+| `can.csv` | Every CAN message, only with `./record legs_extended --can` |
+
+Add a column in `log_fields.h`. The wheel motor drivers measure neither the current nor the temperature. The script uses the Python installed by PlatformIO, and only one program can use the USB port at a time: close the serial monitor first.
 
 ## Tests
 

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Records the measurements of the robot in logs/. Usage: ./record [name of the test] [--can]
+# Uses the Python that PlatformIO installed, which can already talk to serial ports.
+exec "$HOME/.platformio/penv/bin/python" "$(dirname "$0")/Tools/record.py" "$@"

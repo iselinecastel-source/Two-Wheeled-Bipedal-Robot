@@ -8,7 +8,18 @@
 #include "ODriveCAN.h"
 #include "hip_motor.h"
 #include "driver/twai.h"
+#include "logger.h"
+
+// The ODrive library sends its messages through this function, so that they can be logged
+static esp_err_t logged_transmit(twai_message_t *message, TickType_t timeout) {
+  esp_err_t result = twai_transmit(message, timeout);
+  if (result == ESP_OK)
+    log_can(true, message->identifier, message->rtr, message->data_length_code, message->rtr ? nullptr : message->data);
+  return result;
+}
+#define twai_transmit logged_transmit
 #include "ODriveESP32TWAI.hpp"
+#undef twai_transmit
 
 // CAN bus baudrate. Make sure this matches for every device on the bus
 #define CAN_BAUDRATE 500000
@@ -76,6 +87,9 @@ struct ODriveUserData {
   Get_Error_msg_t last_error;
   bool received_error = false;
   float current = 0;                  // motor current [A]
+  float current_target = NAN;         // [A]
+  float supply_voltage = NAN, supply_current = NAN;
+  float driver_temperature = NAN, motor_temperature = NAN;
 };
 
 // Extreme values of the last 1 to 2 seconds, to know what happened just before a problem
@@ -83,7 +97,7 @@ struct Recent {
   float voltage_min = 99, current_max = 0;
 };
 static Recent recent, previous;
-static float supply_voltage = 0;
+
 
 // Keep some application-specific user data for every ODrive.
 ODriveUserData odrv0_user_data;
@@ -105,14 +119,23 @@ void onFeedback(Get_Encoder_Estimates_msg_t& msg, void* user_data) {
 }
 
 void onBusVoltage(Get_Bus_Voltage_Current_msg_t& msg, void* user_data) {
-  supply_voltage = msg.Bus_Voltage;
+  ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
+  odrv_user_data->supply_voltage = msg.Bus_Voltage;
+  odrv_user_data->supply_current = msg.Bus_Current;
   recent.voltage_min = min(recent.voltage_min, msg.Bus_Voltage);
 }
 
 void onCurrent(Get_Iq_msg_t& msg, void* user_data) {
-  float current = fabs(msg.Iq_Measured);
-  static_cast<ODriveUserData*>(user_data)->current = current;
-  recent.current_max = max(recent.current_max, current);
+  ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
+  odrv_user_data->current = msg.Iq_Measured;
+  odrv_user_data->current_target = msg.Iq_Setpoint;
+  recent.current_max = max(recent.current_max, fabsf(msg.Iq_Measured));
+}
+
+void onTemperature(Get_Temperature_msg_t& msg, void* user_data) {
+  ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
+  odrv_user_data->driver_temperature = msg.FET_Temperature;
+  odrv_user_data->motor_temperature = msg.Motor_Temperature;
 }
 
 void onError(Get_Error_msg_t& msg, void* user_data) {
@@ -123,6 +146,7 @@ void onError(Get_Error_msg_t& msg, void* user_data) {
 
 // Called for every message that arrives on the CAN bus
 void onCanMessage(const CanMsg& msg) {
+  log_can(false, msg.id, false, msg.len, msg.buffer);
   for (auto odrive: odrives) {
     onReceive(msg, *odrive);
   }
@@ -201,7 +225,10 @@ bool hip_motor_init() {
   odrv0_user_data = ODriveUserData();
   odrv1_user_data = ODriveUserData();
 
-  odrv0.onBusVI(onBusVoltage);
+  odrv0.onBusVI(onBusVoltage, &odrv0_user_data);
+  odrv1.onBusVI(onBusVoltage, &odrv1_user_data);
+  odrv0.onTemperature(onTemperature, &odrv0_user_data);
+  odrv1.onTemperature(onTemperature, &odrv1_user_data);
   odrv0.onCurrents(onCurrent, &odrv0_user_data);
   odrv1.onCurrents(onCurrent, &odrv1_user_data);
   odrv0.onError(onError, &odrv0_user_data);
@@ -276,6 +303,7 @@ void hip_motor_move() {
   odrv0.setPosition(hold_position0);
   odrv1.setPosition(hold_position1);
   ask<Get_Bus_Voltage_Current_msg_t>(ODRV0_NODE_ID);
+  ask<Get_Bus_Voltage_Current_msg_t>(ODRV1_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV1_NODE_ID);
 
@@ -284,6 +312,8 @@ void hip_motor_move() {
     last_second = millis();
     previous = recent;
     recent = Recent();
+    ask<Get_Temperature_msg_t>(ODRV0_NODE_ID);
+    ask<Get_Temperature_msg_t>(ODRV1_NODE_ID);
   }
 }
 
@@ -293,7 +323,53 @@ bool hip_motor_holding() {
 
 void hip_motor_status(RobotStatus &status) {
   status.hips_ok = holding;
-  status.hip_voltage = supply_voltage;
-  status.hip_current = max(odrv0_user_data.current, odrv1_user_data.current);
+  status.hip_voltage = odrv0_user_data.supply_voltage;
+  status.hip_current = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current));
   status.hip_fault = fault;
+}
+
+void hip_motor_log(LogFast &log) {
+  const ODriveUserData &hip1 = odrv0_user_data;
+  const ODriveUserData &hip2 = odrv1_user_data;
+
+  if (hip1.received_feedback) {
+    log.hip1_pos_turns = hip1.last_feedback.Pos_Estimate;
+    log.hip1_speed_turns_s = hip1.last_feedback.Vel_Estimate;
+  }
+  if (hip2.received_feedback) {
+    log.hip2_pos_turns = hip2.last_feedback.Pos_Estimate;
+    log.hip2_speed_turns_s = hip2.last_feedback.Vel_Estimate;
+  }
+  if (holding) {
+    log.hip1_target_turns = hold_position0;
+    log.hip2_target_turns = hold_position1;
+  }
+  log.hip1_current_a = hip1.current;
+  log.hip2_current_a = hip2.current;
+  log.hip1_current_target_a = hip1.current_target;
+  log.hip2_current_target_a = hip2.current_target;
+  log.hip1_supply_v = hip1.supply_voltage;
+  log.hip2_supply_v = hip2.supply_voltage;
+  log.hip1_supply_a = hip1.supply_current;
+  log.hip2_supply_a = hip2.supply_current;
+}
+
+void hip_motor_log(LogSlow &log) {
+  log.hip1_driver_temp_c = odrv0_user_data.driver_temperature;
+  log.hip1_motor_temp_c = odrv0_user_data.motor_temperature;
+  log.hip2_driver_temp_c = odrv1_user_data.driver_temperature;
+  log.hip2_motor_temp_c = odrv1_user_data.motor_temperature;
+  if (odrv0_user_data.received_heartbeat) {
+    log.hip1_state = odrv0_user_data.last_heartbeat.Axis_State;
+    log.hip1_error = odrv0_user_data.last_heartbeat.Axis_Error;
+  }
+  if (odrv1_user_data.received_heartbeat) {
+    log.hip2_state = odrv1_user_data.last_heartbeat.Axis_State;
+    log.hip2_error = odrv1_user_data.last_heartbeat.Axis_Error;
+  }
+  twai_status_info_t can;
+  if (twai_get_status_info(&can) == ESP_OK) {
+    log.can_missed = can.rx_missed_count;
+    log.can_errors = can.bus_error_count;
+  }
 }

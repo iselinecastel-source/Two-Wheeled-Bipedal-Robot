@@ -6,6 +6,7 @@ struct IMUData {
   float gx, gy, gz;   // angular rate [rad/s]
   float temp;         // [°C]
   float pitch;        // filtered pitch angle [deg]
+  float accel_pitch;  // from the accelerometer only [deg]
   float pitch_rate;   // from the gyro, without its offset [deg/s]
 };
 

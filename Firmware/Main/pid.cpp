@@ -16,6 +16,8 @@ double pitch = 0;
 
 double angle_output = 0;
 
+static BalanceTerms terms = {};
+
 // The motors stay off until the START command (phone or serial)
 bool running = false;
 
@@ -142,11 +144,8 @@ BalanceGains balance_gains() {
   };
 }
 
-bool balance_serial() {
-  if (!Serial.available())
-    return false;
-
-  if (!balance_command(Serial.readStringUntil('\n')))
+bool balance_serial(const String &line) {
+  if (!balance_command(line))
     return false;
 
   Serial.println(running ? "[PID UPDATE] running" : "[PID UPDATE] stopped, send START");
@@ -168,6 +167,10 @@ bool balance_serial() {
   return true;
 }
 
+BalanceTerms balance_terms() {
+  return terms;
+}
+
 bool balance_active() {
   return running && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
 }
@@ -183,11 +186,19 @@ float balance_update(
   desired_velocity = joystick_velocity;
 
   // Called at 100 Hz. Each PID skips the calls that come before its own sample time.
-  velocityPID.Compute();
-  anglePID.Compute();
+  if (velocityPID.Compute()) {
+    terms.speed_p = -Kp_velocity * (desired_velocity - measured_velocity);
+    terms.speed_i = desired_pitch - terms.speed_p;   // includes D, which is normally 0
+  }
+  if (anglePID.Compute()) {
+    terms.angle_p = Kp_angle * (desired_pitch - pitch);
+    terms.angle_i = angle_output - terms.angle_p;
+  }
+  terms.lean_target = desired_pitch;
+  terms.angle_d = -Kd_angle * robot_pitch_rate;
 
   // D term from the gyro, which measures the pitch rate directly.
   // The library would calculate it from two pitch values, which amplifies the noise.
-  double output = angle_output - Kd_angle * robot_pitch_rate;
+  double output = angle_output + terms.angle_d;
   return constrain(output, -angle_limit, angle_limit);
 }

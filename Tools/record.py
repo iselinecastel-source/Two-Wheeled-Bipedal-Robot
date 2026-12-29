@@ -1,0 +1,271 @@
+"""Records the measurements of the robot, sent over USB by logger.cpp, in a new folder of logs/.
+
+    ./record legs_extended          stop with Ctrl+C
+    ./record legs_extended --can    also saves every CAN message
+"""
+
+import argparse
+import csv
+import json
+import math
+import re
+import struct
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import serial
+from serial.tools import list_ports
+
+import report
+
+PROJECT = Path(__file__).resolve().parent.parent
+ESPRESSIF_USB = 0x303A
+FAST, SLOW, CAN, EVENT, INFO = 1, 2, 3, 4, 5
+CAN_NAMES = {
+    0x01: "heartbeat", 0x03: "error", 0x07: "set state", 0x09: "encoder", 0x0C: "set position",
+    0x14: "motor current", 0x15: "temperature", 0x17: "supply", 0x18: "clear errors",
+}
+
+
+def crc16(data):
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    return crc
+
+
+class Decoder:
+    """Separates the messages of the logger from the text printed by the robot."""
+
+    def __init__(self):
+        self.buffer = bytearray()
+        self.text = bytearray()
+        self.damaged = 0
+
+    def feed(self, data):
+        """Yields (type, data) for each message, and (None, line) for each line of text."""
+        self.buffer += data
+        while True:
+            start = self.buffer.find(b"\xA5\x5A")
+            if start < 0:
+                keep = 1 if self.buffer.endswith(b"\xA5") else 0
+                end = len(self.buffer) - keep
+                yield from self._lines(self.buffer[:end])
+                del self.buffer[:end]
+                return
+            if start > 0:
+                yield from self._lines(self.buffer[:start])
+                del self.buffer[:start]
+            if len(self.buffer) < 5:
+                return
+            length = self.buffer[3] | self.buffer[4] << 8
+            if length > 3000:
+                self.damaged += 1
+                del self.buffer[:2]
+                continue
+            if len(self.buffer) < length + 7:
+                return
+            body = bytes(self.buffer[2:length + 5])
+            if crc16(body) != struct.unpack_from("<H", self.buffer, length + 5)[0]:
+                self.damaged += 1
+                del self.buffer[:2]
+                continue
+            del self.buffer[:length + 7]
+            yield body[0], body[3:]
+
+    def _lines(self, data):
+        self.text += data
+        while b"\n" in self.text:
+            line, _, self.text = self.text.partition(b"\n")
+            line = line.decode("utf-8", "replace").strip()
+            if line and line.isprintable():
+                yield None, line
+
+
+class Clock:
+    """Turns the 32-bit microseconds of the robot into seconds since the beginning of the test."""
+
+    def __init__(self):
+        self.last = None
+        self.seconds = 0.0
+
+    def read(self, micros):
+        if self.last is not None:
+            step = (micros - self.last) & 0xFFFFFFFF
+            if step >= 0x80000000:      # slightly older message, or the robot restarted
+                step = step - 0x100000000 if step > 0xFFFFFFFF - 1_000_000 else 0
+            self.seconds += step / 1e6
+        self.last = micros
+        return self.seconds
+
+
+def number(value):
+    return "" if math.isnan(value) else f"{value:.6g}"
+
+
+class Recording:
+    def __init__(self, folder, with_can):
+        self.folder = folder
+        folder.mkdir(parents=True)
+        self.files = []
+        self.clock = Clock()
+        self.columns = {}
+        self.writers = {}
+        self.lines = {FAST: 0, SLOW: 0, CAN: 0}
+        self.last_slow = {}
+        self.info = {}
+        self.events = self._open("events.csv", ["time_s", "source", "event"])
+        self.can = self._open("can.csv", ["time_s", "direction", "hip", "message", "id", "data"]) if with_can else None
+
+    def _open(self, name, header):
+        file = open(self.folder / name, "w", newline="")
+        self.files.append(file)
+        writer = csv.writer(file)
+        writer.writerow(header)
+        return writer
+
+    def set_info(self, info):
+        if self.columns:
+            return                      # the robot restarted: same files, same columns
+        for kind, key, name in ((FAST, "fast_columns", "fast.csv"), (SLOW, "slow_columns", "slow.csv")):
+            self.columns[kind] = info.pop(key).strip(",").split(",")
+            self.writers[kind] = self._open(name, ["time_s"] + self.columns[kind])
+        self.info["robot"] = info
+
+    def add(self, kind, data):
+        if kind is None:
+            self.events.writerow([f"{self.clock.seconds:.3f}", "text", data])
+            return
+        if kind == INFO:
+            self.set_info(json.loads(data))
+            return
+
+        seconds = f"{self.clock.read(struct.unpack_from('<I', data)[0]):.4f}"
+        data = data[4:]
+        if kind == EVENT:
+            text = data.decode("utf-8", "replace")
+            if text:
+                self.events.writerow([seconds, "robot", text])
+        elif kind in (FAST, SLOW) and kind in self.columns:
+            values = struct.unpack(f"<{len(data) // 4}f", data)
+            if len(values) != len(self.columns[kind]):
+                return
+            self.writers[kind].writerow([seconds] + [number(v) for v in values])
+            self.lines[kind] += 1
+            if kind == SLOW:
+                self.last_slow = dict(zip(self.columns[SLOW], values))
+        elif kind == CAN and self.can:
+            flags, id_low, id_high, length = data[:4]
+            identifier = id_low | id_high << 8
+            self.can.writerow([
+                seconds, "sent" if flags & 1 else "received", identifier >> 5,
+                CAN_NAMES.get(identifier & 31, f"command {identifier & 31:#04x}") + (" request" if flags & 2 else ""),
+                f"{identifier:#05x}", "" if flags & 2 else data[4:4 + min(length, 8)].hex(" "),
+            ])
+            self.lines[CAN] += 1
+
+    def save_info(self, damaged):
+        self.info["duration_s"] = round(self.clock.seconds, 1)
+        self.info["lines"] = {"fast": self.lines[FAST], "slow": self.lines[SLOW], "can": self.lines[CAN]}
+        lost = self.last_slow.get("log_lines_lost", 0)
+        self.info["lost_lines"] = 0 if math.isnan(lost) else int(lost)
+        self.info["damaged_messages"] = damaged
+        (self.folder / "info.json").write_text(json.dumps(self.info, indent=2) + "\n")
+
+    def flush(self):
+        for file in self.files:
+            file.flush()
+
+    def close(self):
+        for file in self.files:
+            file.close()
+
+
+def git(*arguments):
+    try:
+        return subprocess.run(["git", "-C", str(PROJECT), *arguments],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def find_port():
+    ports = [p.device for p in list_ports.comports() if p.vid == ESPRESSIF_USB]
+    if not ports:
+        sys.exit("The robot is not connected. Plug the USB port named \"USB\" of the ESP32 into this computer.")
+    return ports[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Records the measurements of the robot in logs/.")
+    parser.add_argument("name", nargs="*", help="name of the test, for example legs_extended")
+    parser.add_argument("--can", action="store_true", help="also save every CAN message")
+    parser.add_argument("--port", help="serial port (found automatically by default)")
+    parser.add_argument("--logs", type=Path, default=PROJECT / "logs", help=argparse.SUPPRESS)
+    arguments = parser.parse_args()
+
+    port = arguments.port or find_port()
+    try:
+        robot = serial.Serial(port, 115200, timeout=0.05, write_timeout=1)
+    except serial.SerialException as error:
+        sys.exit(f"Cannot open {port}. Close the PlatformIO monitor first.\n{error}")
+
+    now = datetime.now()
+    name = re.sub(r"[^\w-]+", "_", " ".join(arguments.name)).strip("_")
+    folder = arguments.logs / (now.strftime("%Y-%m-%d_%Hh%Mm%S") + (f"_{name}" if name else ""))
+    recording = Recording(folder, arguments.can)
+    recording.info = {
+        "test": name,
+        "date": now.isoformat(timespec="seconds"),
+        "code_version_on_this_computer": git("log", "-1", "--format=%h %s"),
+        "code_modified_since": bool(git("status", "--porcelain", "--untracked-files=no")),
+    }
+
+    decoder = Decoder()
+    ask = b"LOGCAN\n" if arguments.can else b"LOG\n"
+    last_ask = last_print = 0.0
+    print(f"Recording in {folder.relative_to(arguments.logs.parent)}. Press Ctrl+C to stop.")
+
+    try:
+        while True:
+            if time.monotonic() - last_ask >= 1:
+                last_ask = time.monotonic()
+                robot.write(ask if recording.columns else ask + b"LOGINFO\n")
+            for kind, data in decoder.feed(robot.read(max(1, robot.in_waiting))):
+                recording.add(kind, data)
+            if time.monotonic() - last_print >= 1:
+                last_print = time.monotonic()
+                recording.flush()
+                state = (f"{recording.clock.seconds:7.1f} s   {recording.lines[FAST]} lines   "
+                         f"{recording.last_slow.get('log_lines_lost', 0):.0f} lost   "
+                         f"wheel loop {recording.last_slow.get('wheel_loop_hz', math.nan):.0f} Hz"
+                         if recording.lines[FAST] else "Waiting for the robot (it answers after its initialization)...")
+                print("\r" + state.ljust(78), end="", flush=True)
+    except KeyboardInterrupt:
+        print()
+    except (serial.SerialException, OSError):
+        print("\nThe robot was disconnected.")
+    finally:
+        try:
+            robot.write(b"LOGSTOP\n")
+            robot.close()
+        except (serial.SerialException, OSError):
+            pass
+        recording.save_info(decoder.damaged)
+        recording.close()
+
+    if not recording.lines[FAST]:
+        print("No measurement received. Is the last version of the main program on the robot?")
+        return
+    page = report.write(folder)
+    size = sum(f.stat().st_size for f in folder.iterdir()) / 1e6
+    print(f"Saved {recording.lines[FAST]} lines ({size:.1f} MB). Graphs: open {page}")
+
+
+if __name__ == "__main__":
+    main()

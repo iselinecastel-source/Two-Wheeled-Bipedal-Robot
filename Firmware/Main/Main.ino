@@ -2,6 +2,7 @@
 //
 // Core 1: loop(), only the wheel control (FOC), as fast as possible.
 // Core 0: control_task(), every 10 ms: IMU, balance, hip motors, phone. Wi-Fi runs there too.
+//         The logger sends its data when nothing else needs the core.
 //
 // The hip motors hold the position the legs have at startup.
 
@@ -11,16 +12,20 @@
 #include "wheel_motor.h"
 #include "hip_motor.h"
 #include "pid.h"
+#include "logger.h"
+#include <ArduinoJson.h>
 
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
 const float JOYSTICK_MAX_SPEED = 3.0f;      // wheel speed at full stick [rad/s]
 const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
 RobotStatus status = {};
+IMUData imu = {};
 
 // Everything that can fail, at startup and when the phone asks for it. The Wi-Fi stays on.
 void initialize() {
   status.initializing = true;
+  log_event("Initialization");
   web_controller_send_status(balance_gains(), status);
 
   wheel_motor_enable(false);
@@ -29,6 +34,7 @@ void initialize() {
   hip_motor_init();             // last, so the hips get their commands right after
 
   status.initializing = false;
+  log_event("Initialization finished");
 }
 
 void update_status() {
@@ -45,7 +51,7 @@ void update_status() {
 }
 
 void balance() {
-  IMUData imu = imu_read();
+  imu = imu_read();
   status.pitch = imu.pitch;
   status.wheel_speed = wheel_speed();
 
@@ -66,6 +72,90 @@ void balance() {
   wheel_motor_enable(balance_active());
 }
 
+// Description of the test, saved in info.json
+void send_info() {
+  JsonDocument doc;
+  doc["firmware_built"] = __DATE__ " " __TIME__;
+  doc["supply_voltage_setting"] = SUPPLY_VOLTAGE;
+  doc["joystick_max_speed"] = JOYSTICK_MAX_SPEED;
+
+  BalanceGains gains = balance_gains();
+  JsonObject g = doc["gains_at_start"].to<JsonObject>();
+  g["AP"] = gains.Kp_angle;
+  g["AI"] = gains.Ki_angle;
+  g["AD"] = gains.Kd_angle;
+  g["VP"] = gains.Kp_velocity;
+  g["VI"] = gains.Ki_velocity;
+  g["VD"] = gains.Kd_velocity;
+
+#define LOG_NAME(name) #name ","
+  doc["fast_columns"] = FAST_FIELDS(LOG_NAME);
+  doc["slow_columns"] = SLOW_FIELDS(LOG_NAME);
+#undef LOG_NAME
+
+  String json;
+  serializeJson(doc, json);
+  log_info(json);
+}
+
+void log_measurements(int32_t late_us) {
+  if (!logger_active())
+    return;
+  if (logger_info_wanted())
+    send_info();
+
+  LogFast fast;
+  if (status.imu_ok) {
+    fast.accel_x_mps2 = imu.ax;
+    fast.accel_y_mps2 = imu.ay;
+    fast.accel_z_mps2 = imu.az;
+    fast.gyro_x_rads = imu.gx;
+    fast.gyro_y_rads = imu.gy;
+    fast.gyro_z_rads = imu.gz;
+    fast.pitch_deg = imu.pitch;
+    fast.pitch_from_accel_deg = imu.accel_pitch;
+    fast.pitch_rate_degs = imu.pitch_rate;
+  }
+  wheel_motor_log(fast);
+  hip_motor_log(fast);
+
+  BalanceTerms terms = balance_terms();
+  fast.speed_p_deg = terms.speed_p;
+  fast.speed_i_deg = terms.speed_i;
+  fast.lean_target_deg = terms.lean_target;
+  fast.angle_p_rads = terms.angle_p;
+  fast.angle_i_rads = terms.angle_i;
+  fast.angle_d_rads = terms.angle_d;
+  fast.command_rads = status.command;
+  fast.joystick_forward = controller.ly;
+  fast.joystick_turn = controller.rx;
+  fast.running = balance_active();
+  fast.ready = status.ready();
+  fast.control_late_us = late_us;
+  log_fast(fast);
+
+  static uint32_t last_slow = 0;
+  static uint32_t last_passes = 0;
+  uint32_t elapsed = millis() - last_slow;
+  if (elapsed >= 1000) {
+    uint32_t passes = wheel_motor_passes();
+    LogSlow slow;
+    if (last_slow != 0 && elapsed < 2000)
+      slow.wheel_loop_hz = (passes - last_passes) * 1000.0f / elapsed;
+    last_slow = millis();
+    last_passes = passes;
+
+    wheel_motor_log(slow);
+    hip_motor_log(slow);
+    if (status.imu_ok)
+      slow.imu_temp_c = imu.temp;
+    slow.esp32_temp_c = temperatureRead();
+    slow.log_lines_lost = logger_lost_lines();
+    slow.free_memory_bytes = ESP.getFreeHeap();
+    log_slow(slow);
+  }
+}
+
 void control_task(void *) {
   initialize();
   TickType_t last_wake = xTaskGetTickCount();
@@ -73,12 +163,28 @@ void control_task(void *) {
   while (true) {
     vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
 
+    static uint32_t last_start = micros();
+    uint32_t start = micros();
+    int32_t late_us = start - last_start - CONTROL_PERIOD_MS * 1000;
+    last_start = start;
+
     hip_motor_move();
 
-    // START, STOP, INIT and gain changes, from the serial port or the phone
-    bool changed = balance_serial();
+    // Serial port: START, STOP, gain changes and the commands of the logger
+    bool changed = false;
+    while (Serial.available()) {
+      String line = Serial.readStringUntil('\n');
+      line.trim();
+      if (!logger_command(line) && balance_serial(line)) {
+        log_event(line.c_str());
+        changed = true;
+      }
+    }
+
+    // Phone: START, STOP, INIT and gain changes
     char command[COMMAND_SIZE];
     while (web_controller_command(command)) {
+      log_event(command);
       if (strcmp(command, "INIT") == 0) {
         if (!balance_gains().running) {
           initialize();
@@ -96,8 +202,11 @@ void control_task(void *) {
     hip_motor_status(status);
     status.wheel1_ok = wheel_motor_ready(1);
     status.wheel2_ok = wheel_motor_ready(2);
-    if (!status.ready() && balance_gains().running)
+    if (!status.ready() && balance_gains().running) {
       balance_command("STOP");
+      log_event("STOP by the robot: a part is not ready");
+      log_event(status.hip_fault);
+    }
 
     if (status.imu_ok)
       balance();
@@ -112,11 +221,16 @@ void control_task(void *) {
       last_status = millis();
       update_status();
     }
+
+    log_measurements(late_us);
   }
 }
 
 void setup() {
+  Serial.setTxBufferSize(8192);
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(2);   // a computer that stops reading must not block the robot
+  Serial.setTimeout(20);      // [ms] same for an incomplete command
 
   // Gives a computer 3 s to open the serial port, then starts without it
   while (!Serial && millis() < 3000)
@@ -125,6 +239,7 @@ void setup() {
   wheel_motor_init();
   balance_init();
   web_controller_init(false);
+  logger_init();
 
   xTaskCreatePinnedToCore(control_task, "control", 10240, nullptr, 5, nullptr, 0);
 

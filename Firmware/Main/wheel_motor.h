@@ -1,5 +1,6 @@
 #pragma once
 #include "types.h"
+#include "log_fields.h"
 
 // The wheels have a processor core of their own: loop() only calls wheel_motor_move().
 // All the other functions are called from the control task, on the other core.
@@ -26,3 +27,8 @@ float wheel_speed();
 
 // Number of wheel_motor_move() passes since startup
 uint32_t wheel_motor_passes();
+
+extern const float SUPPLY_VOLTAGE;   // [V]
+
+void wheel_motor_log(LogFast &log);
+void wheel_motor_log(LogSlow &log);
