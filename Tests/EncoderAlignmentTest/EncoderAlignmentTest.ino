@@ -19,7 +19,7 @@ const int CS_2 = 15;
 
 // Voltage of the power supply [V]. It must match the real one BEFORE switching it on:
 // at 24 V with 12 written here, the motors get twice the voltage set below.
-const float SUPPLY_VOLTAGE = 12;
+const float SUPPLY_VOLTAGE = 24;
 
 BLDCMotor motor = BLDCMotor(POLE_PAIRS);
 BLDCMotor motor2 = BLDCMotor(POLE_PAIRS);

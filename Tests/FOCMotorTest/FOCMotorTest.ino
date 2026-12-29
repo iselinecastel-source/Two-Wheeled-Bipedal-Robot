@@ -6,7 +6,7 @@ BLDCMotor motor2 = BLDCMotor(11);
 
 // Voltage of the power supply [V]. It must match the real one BEFORE switching it on:
 // at 24 V with 12 written here, the motors get twice the voltage set below.
-const float SUPPLY_VOLTAGE = 12;
+const float SUPPLY_VOLTAGE = 24;
 
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
 BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10,11);
