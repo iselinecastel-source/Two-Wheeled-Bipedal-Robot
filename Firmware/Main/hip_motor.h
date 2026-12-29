@@ -18,7 +18,7 @@ float hip_motor_height();          // measured, average of the two legs [%]
 float hip_motor_target_height();   // [%]
 bool hip_motor_blocked();          // true until the legs are asked to stop or to go the other way
 
-// Extra stiffness added to the PID of the hip motors: 0 = only their own PID, 2 = three times stiffer
+// Stiffness of the hips, 1 to 5: 1 = the original PID of the motors, 2 = twice stiffer
 void hip_motor_change_stiffness(float change);
 
 // Call it every 10 ms

@@ -348,7 +348,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
   function showZeros(robot) {
     zerosPanel.querySelectorAll('button').forEach(b => b.disabled = !robot);
-    document.getElementById('stiffness').textContent = robot ? robot.stiffness.toFixed(1) : '-';
+    document.getElementById('stiffness').textContent = !robot ? '-' : robot.stiffness === null ? '?' : robot.stiffness.toFixed(1);
     let here = false;
     zeroPoints.forEach(({ height, point, angle }, i) => {
       const value = robot && robot.zeros[i];
