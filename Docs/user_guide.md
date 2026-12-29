@@ -15,7 +15,7 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
    | Command | Sets |
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
-   | `VP`, `VI` + value | Kp, Ki of the velocity loop |
+   | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
    | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 2 |
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 

@@ -48,7 +48,7 @@ flowchart LR
 
 Two PID controllers are cascaded:
 
-1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. Where it is not calibrated yet, a correction is learned while the robot stands still.
+1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. Where it is not calibrated yet, a correction is learned while the robot stands still. Its D term makes the robot lean against its own acceleration, which damps the back and forth after a stop.
 2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
@@ -63,7 +63,7 @@ The default gains, found by testing on the robot. They can be changed from the p
 
 | Loop | Kp | Ki | Kd | Output |
 |---|---|---|---|---|
-| Velocity, 10 Hz | 0.4 | 0.15 | 0 | Target pitch, ±4° |
+| Velocity, 10 Hz | 0.4 | 0.15 | 0.03 | Target pitch, ±4° |
 | Angle, 100 Hz | 6 | 16 | 0.2 | Wheel speed, ±20 rad/s |
 
 The hips use the position controller built into their motors, made 1.5 times stiffer by the firmware. The gains can also be different for each height.

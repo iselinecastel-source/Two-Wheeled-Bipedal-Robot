@@ -14,7 +14,8 @@
 double desired_velocity = 0;
 double measured_velocity = 0;
 
-double desired_pitch = 0;
+double desired_pitch = 0;   // from the P and I terms of the velocity loop
+double lean_target = 0;     // the same with the D term, for the angle loop
 double pitch = 0;
 
 double angle_output = 0;
@@ -26,7 +27,7 @@ bool running = false;
 
 // Gains used now. They come from settings.cpp and depend on the height of the legs.
 double Kp_angle = 0, Ki_angle = 0, Kd_angle = 0;
-double Kp_velocity = 0, Ki_velocity = 0;
+double Kp_velocity = 0, Ki_velocity = 0, Kd_velocity = 0;
 
 // Max output of the angle loop [rad/s]. It must stay well above the driving speed: to slow down or
 // to catch itself, the robot first has to go faster than that.
@@ -53,6 +54,12 @@ const float MIN_HEIGHT_FOR_LOAD = 15;    // lower, the legs rest on their stops 
 const float LOAD_IN_AIR = 1.5f;          // measured: about 0 in the air, at least 2.7 on the ground [A]
 const float LOAD_ON_GROUND = 2.2f;       // [A]
 
+// D term of the velocity loop: the wheel acceleration, filtered. Measured: when the lean target changes by 1 deg,
+// the wheels first jump by about 2 rad/s to make the robot lean. With a faster filter (0.05 s), the D term
+// reacts to its own jump, and in simulation the robot shakes.
+const double ACCELERATION_FILTER = 0.2;    // [s]
+static double filtered_velocity = 0;
+
 // Calibration at the present height: average pitch while the robot stands still. If its speed is the same
 // at the beginning and at the end, the robot did not accelerate on average, so this pitch is the balance angle.
 const int ZERO_SAMPLES = 400;            // 4 s
@@ -62,7 +69,7 @@ static double zero_sum = 0;
 PID anglePID(
     &pitch,
     &angle_output,
-    &desired_pitch,
+    &lean_target,
     Kp_angle,
     Ki_angle,
     Kd_angle,
@@ -104,7 +111,8 @@ static void apply_gains() {
   Kd_angle = gains.AD;
   Kp_velocity = gains.VP;
   Ki_velocity = gains.VI;
-  set_gains(anglePID, angle_output, Kp_angle, Ki_angle);   // D is added in balance_update
+  Kd_velocity = gains.VD;
+  set_gains(anglePID, angle_output, Kp_angle, Ki_angle);   // the D terms are added in balance_update
   set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity);
 }
 
@@ -123,7 +131,7 @@ void balance_init() {
   Serial.println("Commands:");
   Serial.println("START, STOP");
   Serial.println("AP, AI, AD + value: angle Kp, Ki, Kd");
-  Serial.println("VP, VI + value: velocity Kp, Ki");
+  Serial.println("VP, VI, VD + value: velocity Kp, Ki, Kd");
   Serial.println("HS + value: hip stiffness, KM + value: speed at full stick");
 }
 
@@ -152,7 +160,7 @@ bool balance_command(String command) {
 BalanceGains balance_gains() {
   return {
     Kp_angle, Ki_angle, Kd_angle,
-    Kp_velocity, Ki_velocity,
+    Kp_velocity, Ki_velocity, Kd_velocity,
     settings_max_speed(), running
   };
 }
@@ -174,7 +182,9 @@ bool balance_serial(const String &line) {
   Serial.print("Velocity PID: ");
   Serial.print(Kp_velocity);
   Serial.print(" ");
-  Serial.println(Ki_velocity);
+  Serial.print(Ki_velocity);
+  Serial.print(" ");
+  Serial.println(Kd_velocity);
 
   return true;
 }
@@ -233,7 +243,7 @@ static void update_lifted(float lean, float lean_rate, float height, float hip_l
     // Second sign, at every height: the lean stays wrong. On the ground, it is corrected in less than 0.2 s.
     static int wrong_count = 0;
     static float last_error = 0;
-    float error = lean - desired_pitch;
+    float error = lean - lean_target;
     bool wrong = fabsf(error) > 1.5f && error * last_error > 0;
     last_error = error;
     wrong_count = wrong ? wrong_count + 1 : 0;
@@ -326,7 +336,11 @@ float balance_update(
   measured_velocity = wheel_velocity;
   desired_velocity = joystick_velocity;
 
+  double acceleration = (wheel_velocity - filtered_velocity) / (ACCELERATION_FILTER + 0.01);   // [rad/s2]
+  filtered_velocity += acceleration * 0.01;   // called every 0.01 s
+
   if (lifted) {
+    lean_target = 0;
     terms = BalanceTerms();
     terms.balance_angle = terms.lean_target = balance_angle;
     return 0;
@@ -337,12 +351,16 @@ float balance_update(
     terms.speed_p = -Kp_velocity * (desired_velocity - measured_velocity);
     terms.speed_i = desired_pitch - terms.speed_p;
   }
+  // Same sign as P: the robot leans against its acceleration. The library would calculate D from two
+  // speeds, without a filter.
+  terms.speed_d = Kd_velocity * acceleration;
+  lean_target = constrain(desired_pitch + terms.speed_d, -velocity_limit, velocity_limit);
   if (anglePID.Compute()) {
-    terms.angle_p = Kp_angle * (desired_pitch - pitch);
+    terms.angle_p = Kp_angle * (lean_target - pitch);
     terms.angle_i = angle_output - terms.angle_p;
   }
   terms.balance_angle = balance_angle;
-  terms.lean_target = balance_angle + desired_pitch;
+  terms.lean_target = balance_angle + lean_target;
   terms.angle_d = -Kd_angle * robot_pitch_rate;
 
   // D term from the gyro, which measures the pitch rate directly.

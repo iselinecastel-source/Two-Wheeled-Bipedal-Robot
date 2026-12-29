@@ -2,7 +2,7 @@
 
 struct BalanceGains {
   double Kp_angle, Ki_angle, Kd_angle;
-  double Kp_velocity, Ki_velocity;
+  double Kp_velocity, Ki_velocity, Kd_velocity;
   double max_speed;   // at full stick [km/h]
   bool running;       // false: motors off
 };
@@ -22,7 +22,7 @@ bool balance_serial(const String &line);
 
 // What each part of the two loops asks for, for the logs
 struct BalanceTerms {
-  float speed_p, speed_i;                // around the balance angle [deg]
+  float speed_p, speed_i, speed_d;       // around the balance angle [deg]
   float balance_angle, lean_target;      // [deg]
   float angle_p, angle_i, angle_d;       // [rad/s]
 };

@@ -314,8 +314,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const runBtn = document.getElementById('runBtn');
   const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
-    'Angle': { AP:0.5, AI:1, AD:0.02 },
-    'Vitesse, raideur hanches, km/h max': { VP:0.05, VI:0.05, HS:0.25, KM:0.1 }
+    'Angle, km/h max': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
+    'Vitesse, raideur hanches': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 }
   };
   const GAIN_LABELS = { HS:'HAN', KM:'MAX' };
   const HEIGHTS = [0, 25, 50, 75, 100];
@@ -714,6 +714,7 @@ static void add_gains(JsonObject object, const Gains &gains) {
   object["AD"] = gains.AD;
   object["VP"] = gains.VP;
   object["VI"] = gains.VI;
+  object["VD"] = gains.VD;
   object["HS"] = gains.HS;
 }
 

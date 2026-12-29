@@ -101,6 +101,7 @@ void send_info() {
   g["AD"] = gains.Kd_angle;
   g["VP"] = gains.Kp_velocity;
   g["VI"] = gains.Ki_velocity;
+  g["VD"] = gains.Kd_velocity;
   g["HS"] = settings_base().HS;
   g["KM"] = gains.max_speed;
 
@@ -142,6 +143,7 @@ void log_measurements(int32_t late_us) {
   BalanceTerms terms = balance_terms();
   fast.speed_p_deg = terms.speed_p;
   fast.speed_i_deg = terms.speed_i;
+  fast.speed_d_deg = terms.speed_d;
   fast.balance_angle_deg = terms.balance_angle;
   fast.lean_target_deg = terms.lean_target;
   fast.angle_p_rads = terms.angle_p;
@@ -159,6 +161,7 @@ void log_measurements(int32_t late_us) {
   fast.gain_ad = gains.Kd_angle;
   fast.gain_vp = gains.Kp_velocity;
   fast.gain_vi = gains.Ki_velocity;
+  fast.gain_vd = gains.Kd_velocity;
   fast.running = balance_active();
   fast.lifted = balance_lifted();
   fast.hip_load_a = hip_motor_load();

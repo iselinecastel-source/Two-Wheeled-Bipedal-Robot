@@ -13,7 +13,7 @@ from pathlib import Path
 GRAPHS = [
     ("Lean angle", "deg", "fast", [("pitch_deg", "Measured"), ("lean_target_deg", "Target"), ("balance_angle_deg", "Balance angle")]),
     ("Speed loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("speed_target_rads", "Joystick")]),
-    ("Parts of the speed loop", "deg", "fast", [("speed_p_deg", "P"), ("speed_i_deg", "I")]),
+    ("Parts of the speed loop", "deg", "fast", [("speed_p_deg", "P"), ("speed_i_deg", "I"), ("speed_d_deg", "D")]),
     ("Wheel command of the angle loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("command_rads", "Command")]),
     ("Parts of the angle loop", "rad/s", "fast", [("angle_p_rads", "P"), ("angle_i_rads", "I"), ("angle_d_rads", "D")]),
     ("Wheel motor voltage", "V", "fast", [("wheel1_voltage_v", "Wheel 1"), ("wheel2_voltage_v", "Wheel 2")]),
