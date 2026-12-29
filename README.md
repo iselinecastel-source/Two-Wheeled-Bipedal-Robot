@@ -130,7 +130,13 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 
 ### Set the maximum height
 
-Do this before the calibration, because it erases the calibrated angles. In the **Zeros** section, with the wheels stopped and the robot **held**, raise the legs with ▲, which can go above 100 % here (45° at most). Stop a few degrees before anything touches, then press **Max ici**. The value is saved.
+Do this before the calibration, because it erases the calibrated angles. By hand, with the wheels stopped:
+
+1. Lock the legs at their lowest position, **hold the robot**, then press **Reinit** to free them.
+2. Extend both legs as far as they go, and press **Max ici** in the **Zeros** section. 100 % is set 2° before the shorter of the two, so that the motors never push against the end of travel.
+3. Put the legs back at their lowest position and press **Verrouiller**.
+
+The motors can also do it: with the legs locked and the robot held, ▲ in this section can go above 100 % (45° at most). Stop before anything touches, then press **Max ici**.
 
 ### Calibrate the balance angle
 

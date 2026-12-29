@@ -376,11 +376,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     document.getElementById('maxAngle').textContent = robot ? robot.maxAngle.toFixed(1) + '\u00b0' : '-';
     const canSetMax = !!robot && robot.hips && !robot.running;
     document.getElementById('maxUp').disabled = !canSetMax;
-    maxBtn.disabled = !canSetMax || robot.height < 20;
+    const free = !!robot && robot.released;   // legs moved by hand, from where they were locked
+    maxBtn.disabled = !(canSetMax || free) || Math.min(robot.leg1, robot.leg2) < 7;
     zeroBtn.disabled = !robot || !robot.running || !here || measuring;
     zeroBtn.textContent = measuring ? `Mesure ${robot.zeroProgress} %` : 'Calibrer le zero ici';
     zeroHelp.textContent = !robot ? '' :
       robot.blocked ? 'Une jambe est bloquee' :
+      free ? `Jambes libres : ${robot.leg1.toFixed(1)}\u00b0 et ${robot.leg2.toFixed(1)}\u00b0. En haut : "Max ici". Puis en bas : "Verrouiller"` :
       !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Au-dessus du max : "Max ici" efface les zeros' :
       !robot.running ? 'START pour calibrer. Max : tiens le robot, monte avec \u25b2, puis "Max ici"' :
       measuring ? 'Ne touche pas le robot' :
@@ -688,6 +690,8 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["height"] = status.height;
   doc["blocked"] = status.legs_blocked;
   doc["maxAngle"] = status.max_leg_angle;
+  doc["leg1"] = status.leg1_angle;
+  doc["leg2"] = status.leg2_angle;
   doc["stiffness"] = status.hip_stiffness;
   JsonArray zeros = doc["zeros"].to<JsonArray>();
   for (int i = 0; i < ZERO_COUNT; i++)

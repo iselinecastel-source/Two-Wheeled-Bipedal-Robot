@@ -161,7 +161,9 @@ static float hold_position1;
 
 // The motors are mirrored: these directions push the robot up
 const float HIP_UP_0 = -1, HIP_UP_1 = 1;
-const float TRAVEL_LIMIT = 1.0f;    // never further, even when the maximum height is being set [motor turns], 45 deg
+const float TRAVEL_LIMIT = 1.0f;    // the motors never go further to set the maximum height [motor turns], 45 deg
+const float HAND_LIMIT = 2.0f;      // maximum height set by hand [motor turns], 90 deg
+const float END_MARGIN = 0.045f;    // kept before the end of travel found by hand [motor turns], 2 deg
 static float max_travel = 0.5f;     // 100 % of the height, set from the phone and saved [motor turns], 22.5 deg
 const float TRAVEL_SPEED = 0.1f;    // [motor turns/s], 4.5 deg/s of the leg
 const float MAX_LAG = 0.06f;        // the target waits for a leg that is this far behind [motor turns]
@@ -415,15 +417,22 @@ void hip_motor_change_height(int direction, bool beyond_max) {
   }
 
   // Above the maximum (it can only happen while setting it), the legs may stay there or go down
-  travel = constrain(travel, 0.0f, beyond_max ? TRAVEL_LIMIT : max(max_travel, travel_before));
+  travel = constrain(travel, 0.0f, max(beyond_max ? TRAVEL_LIMIT : max_travel, travel_before));
   hold_position0 = start_position0 + HIP_UP_0 * travel;
   hold_position1 = start_position1 + HIP_UP_1 * travel;
 }
 
 bool hip_motor_set_max_height() {
-  if (!holding || travel < 0.1f)
+  float chosen;
+  if (holding)
+    chosen = travel;
+  else if (released)   // legs moved by hand: the shorter of the two, a little before the end of travel
+    chosen = min(travel_of_leg(0), travel_of_leg(1)) - END_MARGIN;
+  else
     return false;
-  max_travel = travel;
+  if (!(chosen >= 0.1f && chosen <= HAND_LIMIT))
+    return false;
+  max_travel = chosen;
   Preferences memory;
   memory.begin("robot", false);
   memory.putFloat("max_travel", max_travel);
@@ -434,7 +443,7 @@ bool hip_motor_set_max_height() {
 void hip_motor_load_settings() {
   Preferences memory;
   memory.begin("robot", true);
-  max_travel = constrain(memory.getFloat("max_travel", max_travel), 0.1f, TRAVEL_LIMIT);
+  max_travel = constrain(memory.getFloat("max_travel", max_travel), 0.1f, HAND_LIMIT);
   memory.end();
 }
 
@@ -504,6 +513,8 @@ void hip_motor_status(RobotStatus &status) {
   status.hips_released = released;
   status.height = hip_motor_height();
   status.max_leg_angle = max_travel * 360 / 8;
+  status.leg1_angle = travel_of_leg(0) * 360 / 8;
+  status.leg2_angle = travel_of_leg(1) * 360 / 8;
   status.legs_blocked = blocked != 0;
   status.hip_stiffness = isnan(torque_per_amp) ? NAN : stiffness;
   status.hip_voltage = odrv0_user_data.supply_voltage;
