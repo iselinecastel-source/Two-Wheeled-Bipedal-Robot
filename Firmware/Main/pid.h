@@ -39,7 +39,10 @@ int balance_zero_progress();
 // is too far to go higher. The legs wait, so that the balance angle can follow them.
 bool balance_height_allowed(int direction);
 
-// False after STOP, or while all the angle gains are 0
+// True while the robot is held in the air: the wheels are off, and start again on the ground
+bool balance_lifted();
+
+// False after STOP, in the air, or while all the angle gains are 0
 bool balance_active();
 
 // robot_pitch in degrees, robot_pitch_rate in deg/s, velocities in rad/s. Returns the wheel speed target [rad/s].
@@ -48,5 +51,6 @@ float balance_update(
     float robot_pitch_rate,
     float wheel_velocity,
     float joystick_velocity,
-    float height
+    float height,
+    float hip_load
 );

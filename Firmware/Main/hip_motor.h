@@ -23,6 +23,7 @@ void hip_motor_save_settings();   // if something changed. Only with the wheel m
 
 float hip_motor_height();          // measured, average of the two legs [%]
 float hip_motor_target_height();   // [%]
+float hip_motor_load();            // average current that carries the robot, filtered [A]. About 0 in the air
 bool hip_motor_moving();           // the height changed less than 1 s ago
 bool hip_motor_blocked();          // true until the legs are asked to stop or to go the other way
 

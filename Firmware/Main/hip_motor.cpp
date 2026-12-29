@@ -190,6 +190,7 @@ const float SPEED_INTEGRAL = 2.5f;  // [A per turn]
 static float stiffness = 2;         // multiplies SPEED_GAIN
 static bool settings_unsaved = false;
 static uint32_t last_movement = 0;   // millis()
+static float load = 0;               // [A]
 static bool holding = false;
 static bool released = false;
 static uint32_t holding_since = 0;   // millis()
@@ -509,6 +510,10 @@ float hip_motor_target_height() {
   return 100 * travel / max_travel;
 }
 
+float hip_motor_load() {
+  return load;
+}
+
 bool hip_motor_moving() {
   return millis() - last_movement < 1000;
 }
@@ -549,6 +554,8 @@ void hip_motor_move() {
   ask<Get_Bus_Voltage_Current_msg_t>(ODRV1_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
   ask<Get_Iq_msg_t>(ODRV1_NODE_ID);
+  float pushing_up = (HIP_UP_0 * odrv0_user_data.current + HIP_UP_1 * odrv1_user_data.current) / 2;
+  load += 0.1f * (pushing_up - load);   // 0.1 s
   measure_torque(odrv0_user_data);
   measure_torque(odrv1_user_data);
   if (!torque_known()) {

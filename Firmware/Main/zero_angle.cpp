@@ -50,6 +50,13 @@ float zero_angle_get(int index) {
   return angles[index];
 }
 
+bool zero_angle_calibrated() {
+  for (float angle : angles)
+    if (!isnan(angle))
+      return true;
+  return false;
+}
+
 float zero_angle_at(float height) {
   int below = -1, above = -1;   // closest calibrated points
   for (int i = 0; i < ZERO_COUNT; i++) {

@@ -22,7 +22,7 @@
   X(angle_p_rads) X(angle_i_rads) X(angle_d_rads) X(command_rads) \
   X(joystick_forward) X(joystick_turn) X(speed_target_rads) X(turn_rads) \
   X(gain_ap) X(gain_ai) X(gain_ad) X(gain_vp) X(gain_vi) X(gain_vd) \
-  X(running) X(ready) X(control_late_us)
+  X(running) X(lifted) X(hip_load_a) X(ready) X(control_late_us)
 
 // Once per second. The encoder magnets are only measured while the wheels are off.
 #define SLOW_FIELDS(X) \

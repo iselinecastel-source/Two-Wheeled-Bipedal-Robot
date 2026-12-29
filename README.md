@@ -118,7 +118,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Reinit** on the phone to initialize everything again without restarting.
 
    **To place the legs by hand:** press `STOP`, **hold the robot**, then press **Reinit**. The legs become free. Move them, then press **Verrouiller**: they lock there and the robot initializes again. Lock them at their lowest position, because it becomes the 0 % height.
-3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
+3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. When the robot is lifted, the wheels stop by themselves: the hips no longer carry its weight, or its lean stays wrong for 0.5 s. They start again once it is back on the ground and upright. After 30 s in the air, it needs a new `START`. The angle gains already have working values. To change them:
 
    | Command | Sets |
    |---|---|
