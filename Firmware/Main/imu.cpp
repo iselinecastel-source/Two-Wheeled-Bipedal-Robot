@@ -22,23 +22,27 @@
 //   rocking for more than 6 s after a stop.
 #define ACCEL_WEIGHT_OFF       0.02
 #define ACCEL_WEIGHT_BALANCING 0.003
+// In a turn, the centrifugal acceleration looks like a side tilt: the roll uses only the gyro
+#define TURNING 0.3   // [rad/s]
 
 Adafruit_MPU6050 mpu;
 
 float pitch_angle = 0;     // [deg]
-float gyro_offset_y = 0;   // [rad/s]
+static float roll_angle = 0;                      // [deg]
+static float gyro_offset_x = 0, gyro_offset_y = 0;   // [rad/s]
 static bool first_reading = true;
 
 // Average rate while the robot does not move. Returns false if it moved: the offset would be wrong,
 // and the pitch would drift. Measured before a START: standard deviation 0.002 to 0.009 rad/s.
 static bool calibrate_gyro() {
   const int HALF = GYRO_CALIBRATION_SAMPLES / 2;
-  float sum[2] = {}, squares = 0;
+  float sum[2] = {}, squares = 0, sum_x = 0;
   for (int i = 0; i < 2 * HALF; i++) {
     sensors_event_t a, g, temp;
     mpu.getEvent(&a, &g, &temp);
     sum[i / HALF] += g.gyro.y;
     squares += g.gyro.y * g.gyro.y;
+    sum_x += g.gyro.x;
     delay(1);
   }
   float mean = (sum[0] + sum[1]) / (2 * HALF);
@@ -46,6 +50,7 @@ static bool calibrate_gyro() {
   if (deviation > 0.02f || fabsf(sum[0] - sum[1]) / HALF > 0.005f)   // [rad/s]
     return false;
   gyro_offset_y = mean;
+  gyro_offset_x = sum_x / (2 * HALF);
   return true;
 }
 
@@ -99,15 +104,28 @@ IMUData imu_read(bool balancing) {
   // Minus sign: with the chip facing up, a positive rotation around Y makes acceleration.x go down
   float gyro_rate = -(g.gyro.y - gyro_offset_y) * 180 / M_PI;
 
+  // Side tilt, the same way. Signs measured on the robot: both go up when leg 1 gets longer.
+  float accel_roll =
+      atan2(a.acceleration.y,
+            sqrt(a.acceleration.x * a.acceleration.x +
+                 a.acceleration.z * a.acceleration.z))
+      * 180 / M_PI;
+  float roll_rate = (g.gyro.x - gyro_offset_x) * 180 / M_PI;
+
   // Start from the accelerometer, otherwise the filter needs a few seconds to reach the real angle
   if (first_reading) {
     pitch_angle = accel_pitch;
+    roll_angle = accel_roll;
     first_reading = false;
   }
 
   // Complementary filter
   pitch_angle += gyro_rate * dt;
-  pitch_angle += (balancing ? ACCEL_WEIGHT_BALANCING : ACCEL_WEIGHT_OFF) * (accel_pitch - pitch_angle);
+  float weight = balancing ? ACCEL_WEIGHT_BALANCING : ACCEL_WEIGHT_OFF;
+  pitch_angle += weight * (accel_pitch - pitch_angle);
+  roll_angle += roll_rate * dt;
+  if (!balancing || fabsf(g.gyro.z) < TURNING)
+    roll_angle += weight * (accel_roll - roll_angle);
 
   IMUData imu;
 
@@ -123,6 +141,8 @@ IMUData imu_read(bool balancing) {
   imu.pitch = pitch_angle;
   imu.accel_pitch = accel_pitch;
   imu.pitch_rate = gyro_rate;
+  imu.roll = roll_angle;
+  imu.roll_rate = roll_rate;
 
   return imu;
 }

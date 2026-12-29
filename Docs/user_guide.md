@@ -16,6 +16,7 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
+   | `RI`, `RD` + value | Ki, Kd of the side level |
    | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 2 |
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
@@ -41,6 +42,15 @@ In the **Zeros** section of the phone page, with the robot balancing on its own:
 3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
 
 The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HIP**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 2 = twice stiffer, the limit). Stiffer than that, the hip motors vibrate at about 60 Hz, mostly when the legs carry no weight. The gyroscope measures this vibration, and the balance loops pass it on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
+
+### Keep the body level from side to side
+
+When one wheel is higher than the other, one leg gets longer and the other shorter, so that the body stays level.
+
+1. Put the robot **on a flat floor**, raise the legs to 50 % and press **Set zero here**. The robot puts both legs at the same length, and also remembers the side tilt that it measures there. Until then, this function stays off.
+2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. Both at 0 turn the function off.
+
+It can correct about 14° of side tilt, and it is off when the wheels are off, in the air, and below 10 % of the height, where the legs rest on their stops. At the highest position, no leg can get longer, so the other one gets shorter and the robot goes down a little.
 
 ### Gains for each height
 

@@ -8,6 +8,7 @@
 #include "web_controller.h"
 #include "types.h"
 #include "zero_angle.h"
+#include "level.h"
 #include "settings.h"
 #include "wifi_config.h"   // copy it from wifi_config.h.example
 
@@ -75,7 +76,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     .zero-gains { width:100%; height:32px; border-radius:8px; border:2px solid #30363d; background:none; color:#8b949e; font-size:13px; }
     .zero-gains.own { color:#e6edf3; border-color:#d29922; font-weight:bold; }
     #gainsTitle { width:100%; display:flex; justify-content:center; align-items:center; gap:10px; font-size:14px; }
-    #gainsTitle button { height:34px; padding:0 12px; border-radius:8px; border:2px solid #30363d; background:#21262d; color:#e6edf3; font-weight:bold; }
+    #gainsTitle button { height:26px; padding:0 12px; border-radius:8px; border:2px solid #30363d; background:#21262d; color:#e6edf3; font-weight:bold; }
     .zero-go { width:100%; height:40px; border-radius:8px; border:2px solid #30363d; background:#21262d; color:#e6edf3; font-weight:bold; }
     #zeroBtn { width:min(340px, 90vw); height:48px; border-radius:12px; border:0; background:#1f6feb; color:#fff; font-size:16px; font-weight:bold; }
     #zerosPanel button:disabled { opacity:0.35; }
@@ -315,11 +316,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
     'Angle, max km/h': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
-    'Speed, hip stiffness': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 }
+    'Speed, hip stiffness': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 },
+    'Side level': { RI:0.25, RD:0.01 }
   };
   const GAIN_LABELS = { HS:'HIP', KM:'MAX' };
   const HEIGHTS = [0, 25, 50, 75, 100];
-  const gainValues = {}, gainRows = {};
+  const gainValues = {}, gainRows = {}, gainGroups = [];
+  let sideGains = false;   // the side level gains are on their own page: no room for all of them
   let gainHeight = null;   // index of the height shown, null for the base gains
   let robotState = null;
 
@@ -329,7 +332,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
   const gainsTitle = document.createElement('div');
   gainsTitle.id = 'gainsTitle';
-  gainsTitle.innerHTML = '<span></span><button id="toBase">Base gains</button><button id="toZeros">Back</button>';
+  gainsTitle.innerHTML = '<span></span><button id="toSide">Side level</button><button id="toBase">Base gains</button><button id="toZeros">Back</button>';
   gainsPanel.appendChild(gainsTitle);
   const sendGain = (name, change) => sendCommand((gainHeight === null ? '' : `G${gainHeight}:`) + name + change);
 
@@ -338,6 +341,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     group.className = 'gain-group';
     group.innerHTML = `<div class="gain-title">${title}</div>`;
     gainsPanel.appendChild(group);
+    gainGroups.push(group);
 
     for (const [name, step] of Object.entries(steps)) {
       const row = document.createElement('div');
@@ -424,6 +428,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
     gainsTitle.querySelector('span').textContent = gainHeight === null ? 'Base gains, for every height' + (gains && gains.unsaved ? ' (saved at the next STOP)' : '')
       : `Gains at ${HEIGHTS[gainHeight]} %: ` + (own ? 'custom' : 'base, change a value to customize');
+    gainGroups.forEach((group, i) => group.style.display = (i === 2) === sideGains ? '' : 'none');
+    document.getElementById('toSide').textContent = sideGains ? 'Balance' : 'Side level';
+    if (sideGains && gains && !gains.level)
+      gainsTitle.querySelector('span').textContent = 'Off: first press "Set zero here" on a flat floor';
     document.getElementById('toBase').style.display = own ? '' : 'none';
     document.getElementById('toZeros').style.display = gainHeight === null ? 'none' : '';
     const problems = [];
@@ -443,8 +451,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         problems.length ? 'Not ready: ' + problems.join(', ') + ' (Re-init to try again)' : 'Connected';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
-      debugEl.textContent = `Height ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)} deg | Wheels ${show(gains.speed)} rad/s | Command ${show(gains.command)} rad/s | `
-        + `Wheel loop ${gains.focRate} Hz | Hips ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
+      debugEl.textContent = `Height ${gains.height.toFixed(0)} % | Angle ${show(gains.pitch)}\u00b0 | Side ${show(gains.roll)}\u00b0 | Wheels ${show(gains.speed)} rad/s | Command ${show(gains.command)} rad/s | `
+        + `FOC ${gains.focRate} Hz | Hips ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
         + (gains.hipFault ? ` | HIPS: ${gains.hipFault}` : '');
     }
     runBtn.classList.toggle('running', running);
@@ -453,6 +461,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   runBtn.addEventListener('pointerdown', () => sendCommand(runBtn.textContent));
   initBtn.addEventListener('click', () => sendCommand('INIT'));
   document.getElementById('toBase').addEventListener('click', () => sendCommand(`G${gainHeight}:BASE`));
+  document.getElementById('toSide').addEventListener('click', () => { sideGains = !sideGains; showGains(robotState); });
   document.getElementById('toZeros').addEventListener('click', () => openPanel(zerosPanel));
 
   function openPanel(panel, height = null) {   // null: the gamepad
@@ -716,6 +725,8 @@ static void add_gains(JsonObject object, const Gains &gains) {
   object["VI"] = gains.VI;
   object["VD"] = gains.VD;
   object["HS"] = gains.HS;
+  object["RI"] = gains.RI;
+  object["RD"] = gains.RD;
 }
 
 void web_controller_send_status(const BalanceGains &gains, const RobotStatus &status) {
@@ -747,9 +758,11 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   for (int i = 0; i < ZERO_COUNT; i++)
     zeros.add(zero_angle_get(i));   // null if not calibrated
   doc["zeroProgress"] = balance_zero_progress();
-  doc["unsaved"] = zero_angle_unsaved() || settings_unsaved();
+  doc["unsaved"] = zero_angle_unsaved() || level_unsaved() || settings_unsaved();
   doc["waiting"] = status.legs_waiting;
   doc["pitch"] = status.pitch;
+  doc["roll"] = status.roll;
+  doc["level"] = level_calibrated();
   doc["speed"] = status.wheel_speed;
   doc["command"] = status.command;
   doc["focRate"] = status.foc_rate;

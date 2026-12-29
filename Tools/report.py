@@ -17,6 +17,8 @@ GRAPHS = [
     ("Wheel command of the angle loop", "rad/s", "fast", [("wheels_speed_rads", "Measured speed"), ("command_rads", "Command")]),
     ("Parts of the angle loop", "rad/s", "fast", [("angle_p_rads", "P"), ("angle_i_rads", "I"), ("angle_d_rads", "D")]),
     ("Wheel motor voltage", "V", "fast", [("wheel1_voltage_v", "Wheel 1"), ("wheel2_voltage_v", "Wheel 2")]),
+    ("Side tilt", "deg", "fast", [("roll_deg", "Measured")]),
+    ("Leg 1 longer than leg 2, to stay level", "turns", "fast", [("level_turns", "Asked")]),
     ("Hip position, motor side, from the start", "turns", "fast", [("hip1_pos_turns", "Hip 1"), ("hip2_pos_turns", "Hip 2")]),
     ("Hip motor current", "A", "fast", [("hip1_current_a", "Hip 1"), ("hip2_current_a", "Hip 2")]),
     ("Supply voltage, measured by the hips", "V", "fast", [("hip1_supply_v", "Hip 1"), ("hip2_supply_v", "Hip 2")]),

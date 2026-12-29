@@ -1,0 +1,77 @@
+#include <Arduino.h>
+#include <Preferences.h>
+#include "level.h"
+#include "logger.h"
+
+const float ROLL_PER_TURN = 72;       // measured: side tilt when leg 1 is longer than leg 2 by one motor turn [deg]
+const float MAX_DIFFERENCE = 0.2f;    // [motor turns], about 14 deg of side tilt
+const float MAX_SPEED = 0.4f;         // [motor turns/s], about 29 deg/s
+const float MAX_ROLL = 20;            // more than this is a fall [deg]
+
+static float level_roll = NAN;        // roll of the body on a flat floor, with equal legs [deg]
+static bool unsaved = false;
+
+void level_load() {
+  Preferences memory;
+  memory.begin("robot", true);
+  level_roll = memory.getFloat("level_roll", NAN);
+  memory.end();
+}
+
+void level_save() {
+  if (!unsaved)
+    return;
+  unsaved = false;
+  Preferences memory;
+  memory.begin("robot", false);
+  memory.putFloat("level_roll", level_roll);
+  memory.end();
+}
+
+bool level_unsaved() {
+  return unsaved;
+}
+
+bool level_calibrated() {
+  return !isnan(level_roll);
+}
+
+static void update_calibration(float roll, int zero_progress) {
+  static float sum = 0;
+  static int count = 0;
+  static int last_progress = -1;
+
+  if (last_progress >= 99 && zero_progress < 0) {
+    level_roll = sum / count;
+    unsaved = true;
+    log_event("Side level calibrated");
+  }
+  if (zero_progress <= 0)   // not running, or it started again because the robot moved
+    sum = count = 0;
+  if (zero_progress >= 0) {
+    sum += roll;
+    count++;
+  }
+  last_progress = zero_progress;
+}
+
+float level_update(float roll, float roll_rate, float RI, float RD, bool on, int zero_progress) {
+  static float integral = 0;          // [deg]
+  static float difference = 0;        // [motor turns]
+  const float LIMIT = MAX_DIFFERENCE * ROLL_PER_TURN;
+
+  update_calibration(roll, zero_progress);
+
+  float correction = 0;               // [deg]
+  float error = roll - level_roll;    // NAN if not calibrated
+  if (on && zero_progress < 0 && fabsf(error) < MAX_ROLL && (RI > 0 || RD > 0)) {
+    integral = constrain(integral + RI * error * 0.01f, -LIMIT, LIMIT);
+    correction = constrain(integral + RD * roll_rate, -LIMIT, LIMIT);
+  } else {
+    integral = 0;
+  }
+
+  const float STEP = MAX_SPEED * 0.01f;
+  difference += constrain(-correction / ROLL_PER_TURN - difference, -STEP, STEP);
+  return difference;
+}

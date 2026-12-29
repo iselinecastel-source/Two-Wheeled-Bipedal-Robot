@@ -12,6 +12,7 @@
   X(accel_x_mps2) X(accel_y_mps2) X(accel_z_mps2) \
   X(gyro_x_rads) X(gyro_y_rads) X(gyro_z_rads) \
   X(pitch_deg) X(pitch_from_accel_deg) X(pitch_rate_degs) \
+  X(roll_deg) X(roll_rate_degs) X(level_turns) \
   X(wheel1_pos_rad) X(wheel1_speed_rads) X(wheel1_target_rads) X(wheel1_voltage_v) \
   X(wheel2_pos_rad) X(wheel2_speed_rads) X(wheel2_target_rads) X(wheel2_voltage_v) \
   X(wheels_speed_rads) \

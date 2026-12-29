@@ -51,6 +51,8 @@ Two PID controllers are cascaded:
 1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. Where it is not calibrated yet, a correction is learned while the robot stands still. Its D term makes the robot lean against its own acceleration, which damps the back and forth after a stop.
 2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
+A separate loop keeps the body level from side to side (100 Hz): it compares the side tilt with the one measured on a flat floor, then makes one leg longer and the other shorter. It only has an I and a D term, because the legs are position motors. It is **new and was only tested in simulation**.
+
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
 
 The wheel control runs alone on core 1 of the ESP32, because it must never wait. The balance loops, the hip motors and the phone run on core 0.
@@ -122,6 +124,7 @@ Firmware/Main/          Main firmware
   web_controller.*      Wi-Fi access point and phone controller
   settings.*            Gains for each height, kept without power
   zero_angle.*          Calibrated balance angle for each height
+  level.*               Keeps the body level from side to side
   hip_motor.*           Hip motors (ODrive over CAN): hold and move the legs
   encoder.*             Wheel encoders, with error detection
   logger.*              Sends the measurements to the computer
@@ -195,7 +198,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 ## Known limitations
 
 - **No batteries.** The robot needs its external 24 V DC power supply.
-- **It can still wobble from side to side and fall**, as in the last GIF above. The two legs always move together, and nothing corrects the sideways tilt yet.
+- **It can still wobble from side to side and fall**, as in the last GIF above. A loop that keeps the body level was just added, but it still has to be tuned on the robot.
 - **The hip motors vibrate at about 60 Hz** when they are made more than twice as stiff as their own settings, so the firmware limits the stiffness.
 - **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
@@ -207,7 +210,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] Change the height while balancing
 - [x] Recover after being lifted
 - [ ] Run on batteries
-- [ ] Keep the body level from side to side, by moving each leg on its own
+- [ ] Keep the body level from side to side, by moving each leg on its own (written, to be tested on the robot)
 - [ ] LQR controller, compared with the current PID
 
 ## Authors

@@ -13,6 +13,7 @@
 #include "hip_motor.h"
 #include "pid.h"
 #include "zero_angle.h"
+#include "level.h"
 #include "settings.h"
 #include "logger.h"
 #include "black_box.h"
@@ -21,6 +22,7 @@
 
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
 const float WHEEL_RADIUS = 0.0475f;         // [m]
+const float MIN_HEIGHT_FOR_LEVEL = 10;      // lower, the legs rest on their stops [%]
 const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
 RobotStatus status = {};
@@ -83,6 +85,15 @@ void balance() {
   float turn = controller.rx * TURN_MAX_SPEED;
   wheel_motor_setSpeed(cmd - turn, cmd + turn);
 
+  // Side level: one leg longer than the other. The zero is measured with equal legs, so it waits for them.
+  Gains gains = settings_gains(status.height);
+  bool level_on = balance_active() && hip_motor_target_height() > MIN_HEIGHT_FOR_LEVEL;
+  status.roll = imu.roll;
+  status.level_difference = level_update(imu.roll, imu.roll_rate, gains.RI, gains.RD, level_on, balance_zero_progress());
+  hip_motor_set_difference(status.level_difference);
+  if (balance_zero_progress() >= 0 && fabsf(status.level_difference) > 0.002f)
+    balance_command("ZERO");   // starts again
+
   // When stopped, the motors are off. A speed target of 0 would
   // still make them push, draw current and heat up.
   wheel_motor_enable(balance_active());
@@ -103,6 +114,8 @@ void send_info() {
   g["VI"] = gains.Ki_velocity;
   g["VD"] = gains.Kd_velocity;
   g["HS"] = settings_base().HS;
+  g["RI"] = settings_base().RI;
+  g["RD"] = settings_base().RD;
   g["KM"] = gains.max_speed;
 
 #define LOG_NAME(name) #name ","
@@ -136,6 +149,9 @@ void log_measurements(int32_t late_us) {
     fast.pitch_deg = imu.pitch;
     fast.pitch_from_accel_deg = imu.accel_pitch;
     fast.pitch_rate_degs = imu.pitch_rate;
+    fast.roll_deg = imu.roll;
+    fast.roll_rate_degs = imu.roll_rate;
+    fast.level_turns = status.level_difference;
   }
   wheel_motor_log(fast);
   hip_motor_log(fast);
@@ -310,6 +326,7 @@ void control_task(void *) {
     if (!balance_active()) {
       settings_save();
       zero_angle_save();
+      level_save();
       hip_motor_save_settings();
     }
 
@@ -341,6 +358,7 @@ void setup() {
   wheel_motor_init();
   settings_load();
   zero_angle_load();
+  level_load();
   hip_motor_load_settings();
   balance_init();
   web_controller_init(false);

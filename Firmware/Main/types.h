@@ -8,6 +8,8 @@ struct IMUData {
   float pitch;        // filtered pitch angle [deg]
   float accel_pitch;  // from the accelerometer only [deg]
   float pitch_rate;   // from the gyro, without its offset [deg/s]
+  float roll;         // filtered side tilt, positive when leg 1 is too long [deg]
+  float roll_rate;    // [deg/s]
 };
 
 // Shown on the phone
@@ -22,6 +24,8 @@ struct RobotStatus {
   float max_leg_angle;     // rotation of the legs between 0 and 100 % [deg]
   float hip_stiffness;     // 1 = original PID of the motors, NAN until the torque of the motors is measured
   float pitch;             // [deg]
+  float roll;              // side tilt [deg]
+  float level_difference;  // leg 1 longer than leg 2, to keep the body level [motor turns]
   float wheel_speed;       // average of the two wheels [rad/s]
   float command;           // speed asked by the balance loops [rad/s]
   uint32_t foc_rate;       // passes of the wheel control loop per second
