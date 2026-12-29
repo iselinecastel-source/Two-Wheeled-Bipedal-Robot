@@ -11,7 +11,15 @@ void hip_motor_release();
 
 // Moves both legs slowly while it is called with 1 (up) or -1 (down). 0 stops them.
 // The height at which the legs were locked is the lowest one.
+// Call it every 10 ms. A leg that stays blocked for 2 s, or needs too much current, stops both.
 void hip_motor_change_height(int direction);
+
+float hip_motor_height();          // measured, average of the two legs [%]
+float hip_motor_target_height();   // [%]
+bool hip_motor_blocked();          // true until the legs are asked to stop or to go the other way
+
+// Extra stiffness added to the PID of the hip motors: 0 = only their own PID, 2 = three times stiffer
+void hip_motor_change_stiffness(float change);
 
 // Call it every 10 ms
 void hip_motor_move();

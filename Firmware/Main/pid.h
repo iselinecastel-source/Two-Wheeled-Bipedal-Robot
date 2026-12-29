@@ -29,8 +29,11 @@ struct BalanceTerms {
 };
 BalanceTerms balance_terms();
 
-// Forgets the balance angle learned so far, for example because the height of the legs changed
+// Forgets the correction learned so far. The calibrated angles are kept.
 void balance_forget_angle();
+
+// Progress of the balance angle calibration (command ZERO) [%], -1 = not running
+int balance_zero_progress();
 
 // False while the robot has not caught up with the last change of height, or when its balance angle
 // is too far to go higher. The legs wait, so that the balance angle can follow them.
@@ -44,5 +47,6 @@ float balance_update(
     float robot_pitch,
     float robot_pitch_rate,
     float wheel_velocity,
-    float joystick_velocity
+    float joystick_velocity,
+    float height
 );

@@ -20,7 +20,7 @@ flowchart LR
 
 Two PID controllers are cascaded:
 
-1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°): it is learned while the robot stands still.
+1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. A small correction is also learned while the robot stands still.
 2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
@@ -65,6 +65,7 @@ Firmware/Main/          Main firmware
   pid.*                 Balance controller and serial tuning
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
+  zero_angle.*          Calibrated balance angle for each height
   hip_motor.*           Hip motors (ODrive over CAN): hold and move the legs
   encoder.*             Wheel encoders, with error detection
   logger.*              Sends the measurements to the computer
@@ -127,6 +128,16 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
 4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Hold the **▲** or **▼** arrow to raise or lower the legs, with the left stick released. They stop when the arrow is released, and they wait whenever the robot needs time to find its new balance angle. The highest position is `MAX_TRAVEL` in `hip_motor.cpp`.
 
+### Calibrate the balance angle
+
+In the **Zeros** section of the phone page, with the robot balancing on its own:
+
+1. Press **Aller** under a height and wait until the robot stands still.
+2. Press **Calibrer le zero ici** and do not touch the robot: it averages its pitch for 4 s.
+3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
+
+The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **Raideur hanches** makes the hips stiffer than the PID saved in their motors (0 = only that PID).
+
 ## Record a test
 
 The robot can send its measurements to a computer over USB. In the project folder:
@@ -164,7 +175,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 ## Known limitations
 
-- **Gain changes are not saved.** After a restart, the gains go back to the values in `pid.cpp`.
+- **Gain and stiffness changes are not saved.** After a restart, they go back to the values in `pid.cpp` and `hip_motor.cpp`. The calibrated balance angles are saved.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 

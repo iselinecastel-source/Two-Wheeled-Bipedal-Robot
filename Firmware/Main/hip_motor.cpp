@@ -85,6 +85,7 @@ struct ODriveUserData {
   Get_Encoder_Estimates_msg_t last_feedback;
   bool received_feedback = false;
   uint32_t last_heartbeat_time = 0;   // millis()
+  uint32_t last_feedback_time = 0;    // millis()
   Get_Error_msg_t last_error;
   bool received_error = false;
   float current = 0;                  // motor current [A]
@@ -117,6 +118,7 @@ void onFeedback(Get_Encoder_Estimates_msg_t& msg, void* user_data) {
   ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
   odrv_user_data->last_feedback = msg;
   odrv_user_data->received_feedback = true;
+  odrv_user_data->last_feedback_time = millis();
 }
 
 void onBusVoltage(Get_Bus_Voltage_Current_msg_t& msg, void* user_data) {
@@ -162,8 +164,13 @@ static float hold_position1;
 const float HIP_UP_0 = -1, HIP_UP_1 = 1;
 const float MAX_TRAVEL = 0.5f;      // highest position above the start [motor turns], 22.5 deg of the leg
 const float TRAVEL_SPEED = 0.1f;    // [motor turns/s], 4.5 deg/s of the leg
-const float MAX_LAG = 0.06f;        // a leg this far behind its target is blocked [motor turns]
+const float MAX_LAG = 0.06f;        // the target waits for a leg that is this far behind [motor turns]
+const uint32_t BLOCKED_TIME = 2000;   // [ms]
+const float MAX_CURRENT = 12;       // the rated current is 10.5 A [A]
+const float BACK_OFF = 0.04f;       // when a leg is blocked [motor turns]
 static float travel = 0;            // from the start position, same for both legs [motor turns]
+static int blocked = 0;             // direction in which a leg was blocked, 0 = none
+static float stiffness = 2;
 static bool holding = false;
 static bool released = false;
 static uint32_t holding_since = 0;   // millis()
@@ -308,24 +315,77 @@ void hip_motor_release() {
   odrv1.setState(ODriveAxisState::AXIS_STATE_IDLE);
 }
 
+// How far each leg really is from the start [motor turns]
+static float travel_of_leg(int leg) {
+  if (leg == 0)
+    return (odrv0_user_data.last_feedback.Pos_Estimate - start_position0) * HIP_UP_0;
+  return (odrv1_user_data.last_feedback.Pos_Estimate - start_position1) * HIP_UP_1;
+}
+
 void hip_motor_change_height(int direction) {
-  if (!holding || direction == 0)
+  static uint32_t last_progress = 0;   // millis()
+  static int last_direction = 1;
+  static int strong_count = 0;
+  if (!holding) {
+    blocked = 0;
     return;
-
-  // How far each leg really is
-  float travel0 = (odrv0_user_data.last_feedback.Pos_Estimate - start_position0) * HIP_UP_0;
-  float travel1 = (odrv1_user_data.last_feedback.Pos_Estimate - start_position1) * HIP_UP_1;
-  float behind0 = (travel - travel0) * direction;
-  float behind1 = (travel - travel1) * direction;
-
-  if (max(behind0, behind1) > MAX_LAG)
-    travel = behind0 > behind1 ? travel0 : travel1;   // blocked: stop pushing, both legs go back to the same height
+  }
+  if (direction == 0 || direction != blocked)
+    blocked = 0;
+  if (direction == 0)
+    last_progress = millis();
   else
+    last_direction = direction;
+
+  float behind0 = (travel - travel_of_leg(0)) * last_direction;
+  float behind1 = (travel - travel_of_leg(1)) * last_direction;
+  float behind = max(behind0, behind1);
+
+  // Too much force for 0.1 s without reaching the target, also after the arrow is released
+  bool strong = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current)) > MAX_CURRENT;
+  strong_count = strong && behind > MAX_LAG / 4 ? strong_count + 1 : 0;
+
+  if (strong_count > 10 || (direction != 0 && behind > MAX_LAG && millis() - last_progress > BLOCKED_TIME)) {
+    // Both legs go back a little further than the blocked one, so that its PID releases the force
+    travel = (behind0 > behind1 ? travel_of_leg(0) : travel_of_leg(1)) - last_direction * BACK_OFF;
+    blocked = direction;
+    strong_count = 0;
+    log_event("A leg is blocked");
+  } else if (direction != 0 && blocked == 0 && behind < MAX_LAG) {
+    // When a leg is late, the target waits: the PID of the motor needs time to build its force
     travel += direction * TRAVEL_SPEED * 0.01f;       // called every 0.01 s
+    last_progress = millis();
+  }
 
   travel = constrain(travel, 0.0f, MAX_TRAVEL);
   hold_position0 = start_position0 + HIP_UP_0 * travel;
   hold_position1 = start_position1 + HIP_UP_1 * travel;
+}
+
+float hip_motor_height() {
+  return 50 * (travel_of_leg(0) + travel_of_leg(1)) / MAX_TRAVEL;
+}
+
+float hip_motor_target_height() {
+  return 100 * travel / MAX_TRAVEL;
+}
+
+bool hip_motor_blocked() {
+  return blocked != 0;
+}
+
+void hip_motor_change_stiffness(float change) {
+  stiffness = constrain(stiffness + change, 0.0f, 4.0f);
+}
+
+// The motor applies its own gains to the position and speed errors. Asking for a target that is further
+// than the real one, and for a speed against the movement, multiplies these gains by 1 + stiffness
+// without changing the settings saved in the motor.
+static void hold(ODriveCAN &motor, const ODriveUserData &data, float target) {
+  float extra = millis() - data.last_feedback_time < 50 ? stiffness : 0;   // only with a fresh measurement
+  float error = constrain(target - data.last_feedback.Pos_Estimate, -0.1f, 0.1f);
+  float speed = constrain(data.last_feedback.Vel_Estimate, -2.0f, 2.0f);
+  motor.setPosition(target + extra * error, -extra * speed);
 }
 
 void hip_motor_move() {
@@ -346,8 +406,8 @@ void hip_motor_move() {
 
   // Sending does not wait
   if (holding) {
-    odrv0.setPosition(hold_position0);
-    odrv1.setPosition(hold_position1);
+    hold(odrv0, odrv0_user_data, hold_position0);
+    hold(odrv1, odrv1_user_data, hold_position1);
   }
 
   // Also after a problem, for the logs
@@ -373,7 +433,9 @@ bool hip_motor_holding() {
 void hip_motor_status(RobotStatus &status) {
   status.hips_ok = holding;
   status.hips_released = released;
-  status.height = 100 * travel / MAX_TRAVEL;
+  status.height = hip_motor_height();
+  status.legs_blocked = blocked != 0;
+  status.hip_stiffness = stiffness;
   status.hip_voltage = odrv0_user_data.supply_voltage;
   status.hip_current = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current));
   status.hip_fault = fault;
@@ -391,7 +453,9 @@ void hip_motor_log(LogFast &log) {
     log.hip2_pos_turns = hip2.last_feedback.Pos_Estimate;
     log.hip2_speed_turns_s = hip2.last_feedback.Vel_Estimate;
   }
+  log.hip_stiffness = stiffness;
   if (holding) {
+    log.height_pct = hip_motor_height();
     log.hip1_target_turns = hold_position0;
     log.hip2_target_turns = hold_position1;
   }

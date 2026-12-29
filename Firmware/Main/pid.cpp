@@ -7,6 +7,7 @@
 #include <PID_v1.h>
 
 #include "pid.h"
+#include "zero_angle.h"
 
 double desired_velocity = 0;
 double measured_velocity = 0;
@@ -41,15 +42,22 @@ const double MAX_SPEED_LIMIT = 1.7;   // half of angle_limit
 
 double velocity_limit = 4;   // max output of the velocity loop: lean on each side of the balance angle [deg]
 
-// Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the legs,
-// so it is learned while the robot stands still: the lean that the velocity loop
-// needs to stay in place moves slowly into it.
-const double START_BALANCE_ANGLE = -1.5;
+// Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the height of the
+// legs: it comes from the calibration (zero_angle.cpp), plus a correction learned while the robot stands
+// still. The lean that the velocity loop needs to stay in place moves slowly into this correction.
 const double MAX_BALANCE_ANGLE = 10;
 const double LEARNING_TIME = 5;           // [s]
 const double LEARNING_TIME_HEIGHT = 2;    // faster while the height changes, and 3 s after [s]
 static uint32_t last_height_change = 0;   // millis(), 0 = never
-double balance_angle = START_BALANCE_ANGLE;
+double learned_correction = 0;
+double balance_angle = 0;
+double leg_height = 0;   // [%], filtered
+
+// Calibration at the present height: average pitch while the robot stands still. If its speed is the same
+// at the beginning and at the end, the robot did not accelerate on average, so this pitch is the balance angle.
+const int ZERO_SAMPLES = 400;            // 4 s
+static int zero_samples = -1;            // -1 = no calibration running
+static double zero_sum = 0;
 
 PID anglePID(
     &pitch,
@@ -121,6 +129,11 @@ bool balance_command(String command) {
     running = false;
     return true;
   }
+  if (command == "ZERO") {
+    zero_samples = running && zero_angle_index(leg_height) >= 0 ? 0 : -1;
+    zero_sum = 0;
+    return true;
+  }
   if (command == "START") {
     reset_pid(anglePID, angle_output);
     reset_pid(velocityPID, desired_pitch);
@@ -187,7 +200,7 @@ bool balance_serial(const String &line) {
 }
 
 void balance_forget_angle() {
-  balance_angle = START_BALANCE_ANGLE;
+  learned_correction = 0;
 }
 
 bool balance_height_allowed(int direction) {
@@ -211,17 +224,48 @@ bool balance_active() {
   return running && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
 }
 
+int balance_zero_progress() {
+  return zero_samples < 0 ? -1 : 100 * zero_samples / ZERO_SAMPLES;
+}
+
+static void update_calibration(float robot_pitch, float wheel_velocity, float joystick_velocity) {
+  if (zero_samples < 0)
+    return;
+  int index = zero_angle_index(leg_height);
+  if (!running || index < 0) {
+    zero_samples = -1;   // stopped, or the height changed
+    return;
+  }
+  if (joystick_velocity != 0 || fabs(wheel_velocity) > 2) {
+    zero_samples = 0;    // not still: start again
+    zero_sum = 0;
+    return;
+  }
+  zero_sum += robot_pitch;
+  if (++zero_samples < ZERO_SAMPLES)
+    return;
+
+  zero_angle_set(index, zero_sum / ZERO_SAMPLES);
+  learned_correction = balance_angle - zero_angle_at(leg_height);   // no jump: the rest is learned again
+  zero_samples = -1;
+}
+
 float balance_update(
     float robot_pitch,
     float robot_pitch_rate,
     float wheel_velocity,
-    float joystick_velocity
+    float joystick_velocity,
+    float height
 ) {
+  leg_height += 0.05 * (height - leg_height);   // 0.2 s
   bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;
   bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < (height_changed ? 3 : 1);
   if (running && standing_still)
-    balance_angle += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
-  balance_angle = constrain(balance_angle, -MAX_BALANCE_ANGLE, MAX_BALANCE_ANGLE);
+    learned_correction += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
+  double calibrated = zero_angle_at(leg_height);
+  balance_angle = constrain(calibrated + learned_correction, -MAX_BALANCE_ANGLE, MAX_BALANCE_ANGLE);
+  learned_correction = balance_angle - calibrated;
+  update_calibration(robot_pitch, wheel_velocity, joystick_velocity);
 
   pitch = robot_pitch - balance_angle;
   measured_velocity = wheel_velocity;

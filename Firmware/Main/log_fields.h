@@ -17,7 +17,7 @@
   X(wheels_speed_rads) \
   X(hip1_pos_turns) X(hip1_target_turns) X(hip1_speed_turns_s) X(hip1_current_a) X(hip1_current_target_a) \
   X(hip2_pos_turns) X(hip2_target_turns) X(hip2_speed_turns_s) X(hip2_current_a) X(hip2_current_target_a) \
-  X(hip1_supply_v) X(hip1_supply_a) X(hip2_supply_v) X(hip2_supply_a) \
+  X(height_pct) X(hip_stiffness) X(hip1_supply_v) X(hip1_supply_a) X(hip2_supply_v) X(hip2_supply_a) \
   X(speed_p_deg) X(speed_i_deg) X(balance_angle_deg) X(lean_target_deg) \
   X(angle_p_rads) X(angle_i_rads) X(angle_d_rads) X(command_rads) \
   X(joystick_forward) X(joystick_turn) X(speed_target_rads) X(turn_rads) \

@@ -16,6 +16,8 @@ struct RobotStatus {
   bool wheel1_ok, wheel2_ok, imu_ok, hips_ok;
   bool hips_released;      // off on purpose, to move the legs by hand
   float height;            // of the legs, 0 = where they were locked, 100 = highest [%]
+  bool legs_blocked;
+  float hip_stiffness;     // added to the PID of the hip motors
   float pitch;             // [deg]
   float wheel_speed;       // average of the two wheels [rad/s]
   float command;           // speed asked by the balance loops [rad/s]

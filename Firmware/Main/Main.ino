@@ -12,6 +12,7 @@
 #include "wheel_motor.h"
 #include "hip_motor.h"
 #include "pid.h"
+#include "zero_angle.h"
 #include "logger.h"
 #include <ArduinoJson.h>
 
@@ -65,7 +66,8 @@ void balance() {
     imu.pitch,
     imu.pitch_rate,
     status.wheel_speed,
-    joystick_speed()
+    joystick_speed(),
+    status.height
   );
 
   // Right stick to the right: the left wheel goes faster, the right wheel slower.
@@ -174,6 +176,27 @@ void log_measurements(int32_t late_us) {
   }
 }
 
+int wanted_height = -1;   // [%], asked by the calibration page, -1 = none
+
+// Arrows of the phone, while they are pressed, or a height asked by the calibration page
+void change_height() {
+  int direction = controller.dpadUp - controller.dpadDown;
+  bool phone_lost = controller.lastUpdate == 0 || (long)(millis() - controller.lastUpdate) > 500;
+  if (direction != 0 || phone_lost || hip_motor_blocked() || !hip_motor_holding())
+    wanted_height = -1;
+
+  if (wanted_height >= 0) {
+    float difference = wanted_height - hip_motor_target_height();
+    if (fabsf(difference) < 0.3f)
+      wanted_height = -1;
+    else
+      direction = difference > 0 ? 1 : -1;
+  }
+
+  // The robot is not ready to move: the legs wait, but this is not a blocked leg
+  hip_motor_change_height(balance_height_allowed(direction) ? direction : 0);
+}
+
 void control_task(void *) {
   initialize();
   TickType_t last_wake = xTaskGetTickCount();
@@ -186,9 +209,7 @@ void control_task(void *) {
     int32_t late_us = start - last_start - CONTROL_PERIOD_MS * 1000;
     last_start = start;
 
-    // Arrows of the phone: height of the legs, while they are pressed
-    int direction = controller.dpadUp - controller.dpadDown;
-    hip_motor_change_height(balance_height_allowed(direction) ? direction : 0);
+    change_height();
     hip_motor_move();
 
     // Serial port: START, STOP, gain changes and the commands of the logger
@@ -217,7 +238,13 @@ void control_task(void *) {
           initialize();
           last_wake = xTaskGetTickCount();
         }
+      } else if (command[0] == 'H' && command[1] == 'S') {
+        hip_motor_change_stiffness(atof(command + 2));   // for example HS+0.5
+      } else if (command[0] == 'H') {
+        wanted_height = constrain(atoi(command + 1), 0, 100);
       } else {
+        if (strcmp(command, "STOP") == 0)
+          wanted_height = -1;
         balance_command(command);
       }
       changed = true;
@@ -237,6 +264,10 @@ void control_task(void *) {
 
     if (status.imu_ok)
       balance();
+
+    // Writing in the flash memory stops both cores for a moment: only when the motors are off
+    if (!balance_active())
+      zero_angle_save();
 
     // Releases the joystick if the phone disconnects
     watchdog();
@@ -264,6 +295,7 @@ void setup() {
     delay(10);
 
   wheel_motor_init();
+  zero_angle_load();
   balance_init();
   web_controller_init(false);
   logger_init();

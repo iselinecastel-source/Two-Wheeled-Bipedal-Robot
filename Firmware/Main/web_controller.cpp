@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include "web_controller.h"
 #include "types.h"
+#include "zero_angle.h"
 #include "wifi_config.h"   // copy it from wifi_config.h.example
 
 AsyncWebServer server(80);
@@ -49,6 +50,32 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       align-items:center; justify-content:center; gap:28px;
     }
     #gainsPanel.open { display:flex; }
+
+    /* ---- Calibration du zero et raideur des hanches ---- */
+    #zerosPanel {
+      display:none; position:fixed; inset:0; z-index:20; background:#0d1117; padding:50px 10px 20px;
+      flex-direction:column; align-items:center; justify-content:center; gap:12px;
+    }
+    #zerosPanel.open { display:flex; }
+    #zerosPanel > * { flex-shrink:0; }
+    #zerosPanel .gain-btn { height:46px; }
+    #zeroPoints { display:flex; gap:6px; }
+    .zero-point {
+      width:clamp(64px, 14vw, 100px); padding:6px 4px; border-radius:10px; border:2px solid #30363d;
+      display:flex; flex-direction:column; align-items:center; gap:4px;
+    }
+    .zero-point.here { border-color:#58a6ff; }
+    .zero-height { font-size:13px; color:#8b949e; }
+    .zero-angle { font-size:18px; font-weight:bold; }
+    .zero-go { width:100%; height:40px; border-radius:8px; border:2px solid #30363d; background:#21262d; color:#e6edf3; font-weight:bold; }
+    #zeroBtn { width:min(340px, 90vw); height:48px; border-radius:12px; border:0; background:#1f6feb; color:#fff; font-size:16px; font-weight:bold; }
+    #zerosPanel button:disabled { opacity:0.35; }
+    #zeroHelp { font-size:12px; color:#8b949e; text-align:center; min-height:16px; }
+    @media (max-height: 330px) {
+      #zerosPanel { gap:5px; }
+      .zero-go { height:34px; }
+      #zeroBtn { height:40px; }
+    }
     .gain-group { display:flex; flex-direction:column; gap:10px; }
     .gain-title { text-align:center; font-size:14px; color:#8b949e; }
     .gain-row { display:flex; align-items:center; gap:8px; }
@@ -165,12 +192,25 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <body>
   <div id="topBar">
     <button id="gainsBtn">Gains</button>
+    <button id="zerosBtn">Zeros</button>
     <div id="status" class="disconnected">Connexion...</div>
     <button id="initBtn" disabled>Reinit</button>
     <button id="runBtn" disabled>START</button>
   </div>
 
   <div id="gainsPanel"></div>
+
+  <div id="zerosPanel">
+    <div id="zeroPoints"></div>
+    <button id="zeroBtn" disabled>Calibrer le zero ici</button>
+    <div id="zeroHelp"></div>
+    <div class="gain-row">
+      <span class="gain-title">Raideur hanches</span>
+      <button class="gain-btn" id="softer" disabled>&minus; 0.5</button>
+      <span class="gain-value" id="stiffness">-</span>
+      <button class="gain-btn" id="stiffer" disabled>+ 0.5</button>
+    </div>
+  </div>
 
   <div id="rotateWarning">
     <div class="icon">&#128241;&#8635;</div>
@@ -288,8 +328,50 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
   }
 
+  // ==================== ZEROS ====================
+  const zerosPanel = document.getElementById('zerosPanel');
+  const zerosBtn = document.getElementById('zerosBtn');
+  const zeroBtn = document.getElementById('zeroBtn');
+  const zeroHelp = document.getElementById('zeroHelp');
+  const zeroPoints = [0, 25, 50, 75, 100].map(height => {
+    const point = document.createElement('div');
+    point.className = 'zero-point';
+    point.innerHTML = `<span class="zero-height">${height} %</span><span class="zero-angle">-</span>
+      <button class="zero-go" disabled>Aller</button>`;
+    point.querySelector('button').addEventListener('click', () => sendCommand('H' + height));
+    document.getElementById('zeroPoints').appendChild(point);
+    return { height, point, angle: point.querySelector('.zero-angle') };
+  });
+  zeroBtn.addEventListener('click', () => sendCommand('ZERO'));
+  document.getElementById('softer').addEventListener('click', () => sendCommand('HS-0.5'));
+  document.getElementById('stiffer').addEventListener('click', () => sendCommand('HS+0.5'));
+
+  function showZeros(robot) {
+    zerosPanel.querySelectorAll('button').forEach(b => b.disabled = !robot);
+    document.getElementById('stiffness').textContent = robot ? robot.stiffness.toFixed(1) : '-';
+    let here = false;
+    zeroPoints.forEach(({ height, point, angle }, i) => {
+      const value = robot && robot.zeros[i];
+      angle.textContent = typeof value === 'number' ? value.toFixed(2) + '\u00b0' : '-';
+      const close = !!robot && Math.abs(robot.height - height) <= 5;
+      point.classList.toggle('here', close);
+      here = here || close;
+      point.querySelector('button').disabled = !robot || !robot.hips;
+    });
+    const measuring = !!robot && robot.zeroProgress >= 0;
+    zeroBtn.disabled = !robot || !robot.running || !here || measuring;
+    zeroBtn.textContent = measuring ? `Mesure ${robot.zeroProgress} %` : 'Calibrer le zero ici';
+    zeroHelp.textContent = !robot ? '' :
+      robot.blocked ? 'Une jambe est bloquee' :
+      !robot.running ? 'Appuie sur START, puis lache le robot' :
+      measuring ? 'Ne touche pas le robot' :
+      robot.unsaved ? 'Sera enregistre au prochain STOP' :
+      `Hauteur ${robot.height.toFixed(0)} %` + (here ? '' : ' : va sur une des 5 hauteurs');
+  }
+
   // Shows what the robot really uses, null when it is not connected
   function showGains(gains) {
+    showZeros(gains);
     for (const name in gainValues)
       gainValues[name].textContent = gains ? +gains[name].toFixed(2) : '-';
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
@@ -318,9 +400,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
   runBtn.addEventListener('pointerdown', () => sendCommand(runBtn.textContent));
   initBtn.addEventListener('click', () => sendCommand('INIT'));
-  gainsBtn.addEventListener('pointerdown', () => {
-    gainsBtn.textContent = gainsPanel.classList.toggle('open') ? 'Manette' : 'Gains';
-  });
+  function openPanel(panel) {   // null: the gamepad
+    gainsPanel.classList.toggle('open', panel === gainsPanel);
+    zerosPanel.classList.toggle('open', panel === zerosPanel);
+    gainsBtn.textContent = panel === gainsPanel ? 'Manette' : 'Gains';
+    zerosBtn.textContent = panel === zerosPanel ? 'Manette' : 'Zeros';
+  }
+  for (const [button, panel] of [[gainsBtn, gainsPanel], [zerosBtn, zerosPanel]])
+    button.addEventListener('pointerdown', () => openPanel(panel.classList.contains('open') ? null : panel));
 
   connect();
 
@@ -577,6 +664,13 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["hips"] = status.hips_ok;
   doc["released"] = status.hips_released;
   doc["height"] = status.height;
+  doc["blocked"] = status.legs_blocked;
+  doc["stiffness"] = status.hip_stiffness;
+  JsonArray zeros = doc["zeros"].to<JsonArray>();
+  for (int i = 0; i < ZERO_COUNT; i++)
+    zeros.add(zero_angle_get(i));   // null if not calibrated
+  doc["zeroProgress"] = balance_zero_progress();
+  doc["unsaved"] = zero_angle_unsaved();
   doc["pitch"] = status.pitch;
   doc["speed"] = status.wheel_speed;
   doc["command"] = status.command;
