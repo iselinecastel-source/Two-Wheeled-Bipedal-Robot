@@ -63,8 +63,8 @@ The default gains, found by testing on the robot. They can be changed from the p
 
 | Loop | Kp | Ki | Kd | Output |
 |---|---|---|---|---|
-| Velocity, 10 Hz | 0.4 | 0.15 | 0.03 | Target pitch, ±4° |
-| Angle, 100 Hz | 6 | 16 | 0.2 | Wheel speed, ±20 rad/s |
+| Velocity, 10 Hz | 0.4 | 0.02 | 0.03 | Target pitch, ±4° |
+| Angle, 100 Hz | 4.5 | 16 | 0.2 | Wheel speed, ±20 rad/s |
 
 The hips use the position controller built into their motors, made 1.5 times stiffer by the firmware. The gains can also be different for each height.
 

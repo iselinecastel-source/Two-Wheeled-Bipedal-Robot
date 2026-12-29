@@ -8,7 +8,7 @@ const uint32_t SAVE_DELAY = 1000;        // after the last change [ms]
 
 struct Settings {
   uint32_t version = VERSION;
-  Gains base = {6, 16, 0.2f, 0.4f, 0.15f, 1.5f, 0.03f};   // the robot balances and recovers from a push with these. VD: from a simulation
+  Gains base = {4.5f, 16, 0.2f, 0.4f, 0.02f, 1.5f, 0.03f};   // tuned on the robot, at the maximum height
   float max_speed = 1;
   bool custom[ZERO_COUNT] = {};
   Gains at[ZERO_COUNT] = {};
