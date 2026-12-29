@@ -189,6 +189,7 @@ const float SPEED_GAIN = 0.75f;     // [A per turn/s]
 const float SPEED_INTEGRAL = 2.5f;  // [A per turn]
 static float stiffness = 2;         // multiplies SPEED_GAIN
 static bool settings_unsaved = false;
+static uint32_t last_movement = 0;   // millis()
 static bool holding = false;
 static bool released = false;
 static uint32_t holding_since = 0;   // millis()
@@ -320,6 +321,11 @@ static void measure_torque(ODriveUserData &hip) {
   }
 }
 
+static void report(const char *text) {
+  Serial.println(text);
+  log_event(text);
+}
+
 bool hip_motor_init() {
   holding = false;
   released = false;
@@ -354,14 +360,16 @@ bool hip_motor_init() {
   odrv1.onStatus(onHeartbeat, &odrv1_user_data);
 
   if (!setupCan()) {
-    Serial.println("Hip motors: CAN failed to start");
+    report("Hip motors: CAN failed to start");
     return false;
   }
 
   if (!wait_until([] { return odrv0_user_data.received_heartbeat && odrv1_user_data.received_heartbeat; }, 5000)) {
-    Serial.printf("Hip motors: no answer from%s%s\n",
-                  odrv0_user_data.received_heartbeat ? "" : " 1",
-                  odrv1_user_data.received_heartbeat ? "" : " 2");
+    char text[48];
+    snprintf(text, sizeof(text), "Hip motors: no answer from%s%s",
+             odrv0_user_data.received_heartbeat ? "" : " 1",
+             odrv1_user_data.received_heartbeat ? "" : " 2");
+    report(text);
     return false;
   }
 
@@ -375,7 +383,7 @@ bool hip_motor_init() {
     wait_until(closed_loop, 150);
   }
   if (!closed_loop()) {
-    Serial.println("Hip motors: closed loop control refused");
+    report("Hip motors: closed loop control refused");
     return false;
   }
 
@@ -383,7 +391,7 @@ bool hip_motor_init() {
   odrv0_user_data.received_feedback = false;
   odrv1_user_data.received_feedback = false;
   if (!wait_until([] { return odrv0_user_data.received_feedback && odrv1_user_data.received_feedback; }, 1000)) {
-    Serial.println("Hip motors: no position received");
+    report("Hip motors: no position received");
     return false;
   }
   hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
@@ -393,7 +401,7 @@ bool hip_motor_init() {
   holding = true;
   holding_since = millis();
 
-  Serial.println("Hip motors: holding");
+  report("Hip motors: holding");
   return true;
 }
 
@@ -444,6 +452,7 @@ void hip_motor_change_height(int direction, bool beyond_max) {
     log_event("A leg is blocked");
   } else if (direction != 0 && blocked == 0 && behind < MAX_LAG) {
     // When a leg is late, the target waits: the PID of the motor needs time to build its force
+    last_movement = millis();
     travel += direction * TRAVEL_SPEED * 0.01f;       // called every 0.01 s
     last_progress = millis();
   }
@@ -498,6 +507,10 @@ float hip_motor_height() {
 
 float hip_motor_target_height() {
   return 100 * travel / max_travel;
+}
+
+bool hip_motor_moving() {
+  return millis() - last_movement < 1000;
 }
 
 bool hip_motor_blocked() {

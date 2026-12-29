@@ -27,6 +27,7 @@ import report
 PROJECT = Path(__file__).resolve().parent.parent
 ESPRESSIF_USB = 0x303A
 FAST, SLOW, CAN, EVENT, INFO, WHEELS = 1, 2, 3, 4, 5, 6
+BEFORE_FAST, BEFORE_SLOW, BEFORE_EVENT, BEFORE_END = 7, 8, 9, 10
 CAN_NAMES = {
     0x01: "heartbeat", 0x03: "error", 0x07: "set state", 0x09: "encoder", 0x0C: "set position",
     0x14: "motor current", 0x15: "temperature", 0x17: "supply", 0x18: "clear errors",
@@ -107,6 +108,43 @@ class Clock:
         return self.seconds
 
 
+class Before:
+    """What the robot kept in memory before the recording (black_box.cpp), saved like a test in before/."""
+
+    def __init__(self):
+        self.lines = {BEFORE_FAST: [], BEFORE_SLOW: [], BEFORE_EVENT: []}
+
+    def add(self, kind, data):
+        if kind != BEFORE_END:
+            self.lines[kind].append((struct.unpack_from("<I", data)[0] / 1000, data[4:]))
+
+    def save(self, folder, columns, info):
+        """Times are in seconds since the startup of the robot. Returns the folder, None if there is nothing."""
+        if not any(self.lines.values()) or not columns:
+            return None
+        folder = folder / "before"
+        folder.mkdir()
+        for kind, name, header in ((BEFORE_FAST, "fast.csv", columns[FAST]), (BEFORE_SLOW, "slow.csv", columns[SLOW])):
+            with open(folder / name, "w", newline="") as file:
+                writer = csv.writer(file)
+                writer.writerow(["time_s"] + header)
+                for seconds, data in self.lines[kind]:
+                    values = struct.unpack(f"<{len(data) // 2}e", data)
+                    if len(values) == len(header):
+                        writer.writerow([f"{seconds:.3f}"] + ["" if math.isnan(v) else f"{v:.4g}" for v in values])
+        with open(folder / "events.csv", "w", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(["time_s", "source", "event"])
+            for seconds, data in self.lines[BEFORE_EVENT]:
+                writer.writerow([f"{seconds:.3f}", "robot", data.decode("utf-8", "replace")])
+        times = [seconds for lines in self.lines.values() for seconds, _ in lines]
+        info = dict(info, test=(info["test"] + " (before the recording)").strip(),
+                    duration_s=round(max(times) - min(times), 1), lost_lines=0,
+                    lines={"fast": len(self.lines[BEFORE_FAST]), "slow": len(self.lines[BEFORE_SLOW])})
+        (folder / "info.json").write_text(json.dumps(info, indent=2) + "\n")
+        return folder
+
+
 def number(value):
     return "" if math.isnan(value) else f"{value:.6g}"
 
@@ -124,6 +162,7 @@ class Recording:
         self.last_slow = {}
         self.texts = 0
         self.info = {}
+        self.before = Before()
         self.events = self._open("events.csv", ["time_s", "source", "event"])
         self.can = self._open("can.csv", ["time_s", "direction", "hip", "message", "id", "data"]) if with_can else None
 
@@ -153,6 +192,9 @@ class Recording:
             return
         if kind == INFO:
             self.set_info(json.loads(data))
+            return
+        if BEFORE_FAST <= kind <= BEFORE_END:
+            self.before.add(kind, data)
             return
 
         seconds = f"{self.clock.read(struct.unpack_from('<I', data)[0]):.4f}"
@@ -243,10 +285,17 @@ def reconnect(robot, port):
 
 
 def find_port():
-    ports = [p.device for p in list_ports.comports() if p.vid == ESPRESSIF_USB]
-    if not ports:
-        sys.exit("The robot is not connected. Plug the USB port named \"USB\" of the ESP32 into this computer.")
-    return ports[0]
+    """Waits for the robot, so the recording can be started before it."""
+    waiting = False
+    while True:
+        ports = [p.device for p in list_ports.comports() if p.vid == ESPRESSIF_USB]
+        if ports:
+            return ports[0]
+        if not waiting:
+            print("Waiting for the robot. Plug the USB port named \"USB\" of the ESP32 into this computer. "
+                  "Press Ctrl+C to stop.")
+            waiting = True
+        time.sleep(0.2)
 
 
 def main():
@@ -258,7 +307,10 @@ def main():
     parser.add_argument("--logs", type=Path, default=PROJECT / "logs", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
 
-    port = arguments.port or find_port()
+    try:
+        port = arguments.port or find_port()
+    except KeyboardInterrupt:
+        sys.exit("\nStopped.")
     try:
         robot = connect(port)
     except (serial.SerialException, OSError) as error:
@@ -316,7 +368,13 @@ def main():
         recording.save_info(decoder.damaged)
         recording.close()
 
+    before = recording.before.save(folder, recording.columns, recording.info)
+    if before:
+        print(f"Before the recording: {len(recording.before.lines[BEFORE_EVENT])} events and "
+              f"{len(recording.before.lines[BEFORE_FAST])} lines kept by the robot. Graphs: open {report.write(before)}")
     if not recording.lines[FAST]:
+        if before:
+            return
         if recording.texts:
             print("No measurement received, only text: see events.csv. Is the main program on the robot, up to date?")
         else:

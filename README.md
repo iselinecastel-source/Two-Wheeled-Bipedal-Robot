@@ -69,6 +69,7 @@ Firmware/Main/          Main firmware
   hip_motor.*           Hip motors (ODrive over CAN): hold and move the legs
   encoder.*             Wheel encoders, with error detection
   logger.*              Sends the measurements to the computer
+  black_box.*           Keeps the last measurements until a recording starts
   log_fields.h          Columns of the log files
   types.h               Shared data structures
 Tests/                  One independent program per component
@@ -167,6 +168,10 @@ Ctrl+C stops the recording. Each test gets its own folder in `logs/`, which Git 
 | `events.csv` | Commands, faults and messages of the robot |
 | `can.csv` | Every CAN message, only with `--can` |
 | `wheels.csv` | The wheels 1000 times per second, to study vibrations, only with `--wheels` |
+
+**What happened before the recording is not lost.** From its startup, the robot keeps its events (why it started, what failed during the initialization, commands, faults), the last 24 s of movement at 20 lines per second, and one line per second of temperatures and errors. The next recording saves them in the subfolder `before/`, with their own `report.html`. After a failure, connect the USB cable **without restarting the robot**, then run `./record`: this memory is cleared when the ESP32 restarts, or once it is saved.
+
+The recording can also be started before the robot is connected: it waits for it.
 
 Add a column in `log_fields.h`. The wheel motor drivers measure neither the current nor the temperature. The script uses the Python installed by PlatformIO, and only one program can use the USB port at a time: close the serial monitor first.
 

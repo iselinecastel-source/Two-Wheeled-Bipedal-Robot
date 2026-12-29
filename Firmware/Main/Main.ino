@@ -14,6 +14,8 @@
 #include "pid.h"
 #include "zero_angle.h"
 #include "logger.h"
+#include "black_box.h"
+#include <esp_system.h>
 #include <ArduinoJson.h>
 
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
@@ -36,7 +38,11 @@ void initialize() {
   status.imu_ok = imu_init();   // keep the robot still
 
   status.initializing = false;
-  log_event("Initialization finished");
+  char text[96];
+  snprintf(text, sizeof(text), "Initialization finished: hips %s, wheel 1 %s, wheel 2 %s, IMU %s",
+           hip_motor_holding() ? "ok" : "FAILED", wheel_motor_ready(1) ? "ok" : "FAILED",
+           wheel_motor_ready(2) ? "ok" : "FAILED", status.imu_ok ? "ok" : "FAILED");
+  log_event(text);
 }
 
 void update_status() {
@@ -108,7 +114,10 @@ void send_info() {
 }
 
 void log_measurements(int32_t late_us) {
-  if (!logger_active())
+  // Without a recording, the black box keeps some of them. Not after a fall, to keep what happened before.
+  bool recording = logger_active();
+  bool moving = (balance_active() && fabsf(status.pitch) < 45) || hip_motor_moving();
+  if (!recording && !black_box_wanted(moving))
     return;
   if (logger_info_wanted())
     send_info();
@@ -152,7 +161,10 @@ void log_measurements(int32_t late_us) {
   fast.running = balance_active();
   fast.ready = status.ready();
   fast.control_late_us = late_us;
-  log_fast(fast);
+  if (recording)
+    log_fast(fast);
+  else
+    black_box_fast(fast);
 
   static uint32_t last_slow = 0;
   static uint32_t last_passes = 0;
@@ -172,7 +184,10 @@ void log_measurements(int32_t late_us) {
     slow.esp32_temp_c = temperatureRead();
     slow.log_lines_lost = logger_lost_lines();
     slow.free_memory_bytes = ESP.getFreeHeap();
-    log_slow(slow);
+    if (recording)
+      log_slow(slow);
+    else
+      black_box_slow(slow);
   }
 }
 
@@ -197,6 +212,19 @@ void change_height() {
 
   // The robot is not ready to move: the legs wait, but this is not a blocked leg
   hip_motor_change_height(balance_height_allowed(direction) ? direction : 0, beyond_max);
+}
+
+// Why the ESP32 started: an unexpected restart looks like a normal one from outside
+const char *start_reason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "Start: power on";
+    case ESP_RST_BROWNOUT: return "Start: SUPPLY VOLTAGE OF THE ESP32 TOO LOW";
+    case ESP_RST_PANIC: return "Start: THE PROGRAM CRASHED";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "Start: THE PROGRAM WAS BLOCKED";
+    default: return "Start: reset button, upload or USB";
+  }
 }
 
 void control_task(void *) {
@@ -308,6 +336,7 @@ void setup() {
   balance_init();
   web_controller_init(false);
   logger_init();
+  log_event(start_reason());
 
   xTaskCreatePinnedToCore(control_task, "control", 10240, nullptr, 5, nullptr, 0);
 

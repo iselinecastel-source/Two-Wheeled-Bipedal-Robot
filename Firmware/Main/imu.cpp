@@ -6,6 +6,7 @@
 #include <Adafruit_Sensor.h>
 
 #include "imu.h"
+#include "logger.h"
 
 #define SDA 48
 #define SCL 21
@@ -29,6 +30,7 @@ bool imu_init() {
 
   if (!mpu.begin()) {
     Serial.println("IMU: no answer");
+    log_event("IMU: no answer");
     return false;
   }
 

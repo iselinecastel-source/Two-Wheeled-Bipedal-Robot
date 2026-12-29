@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include "log_fields.h"
 
-// Sends measurements to Tools/record.py over USB. Nothing is stored on the robot.
+// Sends measurements to Tools/record.py over USB, starting with what black_box.cpp kept before the recording.
 //
 // The log_...() functions copy the data in a buffer and return at once: if the buffer is full, the
 // line is lost and counted. A low priority task sends the buffer.
