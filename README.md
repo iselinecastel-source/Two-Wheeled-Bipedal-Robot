@@ -126,7 +126,11 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
-4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Hold the **▲** or **▼** arrow to raise or lower the legs, with the left stick released. They stop when the arrow is released, and they wait whenever the robot needs time to find its new balance angle. The highest position is `MAX_TRAVEL` in `hip_motor.cpp`.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Hold the **▲** or **▼** arrow to raise or lower the legs, with the left stick released. They stop when the arrow is released, and they wait whenever the robot needs time to find its new balance angle. The highest position, 100 %, is set from the **Zeros** section.
+
+### Set the maximum height
+
+Do this before the calibration, because it erases the calibrated angles. In the **Zeros** section, with the wheels stopped and the robot **held**, raise the legs with ▲, which can go above 100 % here (45° at most). Stop a few degrees before anything touches, then press **Max ici**. The value is saved.
 
 ### Calibrate the balance angle
 

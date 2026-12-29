@@ -12,5 +12,6 @@ bool zero_angle_unsaved();
 
 int zero_angle_index(float height);       // calibration point at this height, -1 if none is close enough
 void zero_angle_set(int index, float angle);
+void zero_angle_clear();                  // forgets every point
 float zero_angle_get(int index);          // [deg], NAN if not calibrated
 float zero_angle_at(float height);        // [deg], from the calibrated points around this height

@@ -180,7 +180,9 @@ int wanted_height = -1;   // [%], asked by the calibration page, -1 = none
 
 // Arrows of the phone, while they are pressed, or a height asked by the calibration page
 void change_height() {
-  int direction = controller.dpadUp - controller.dpadDown;
+  // Above the maximum: only with the wheels stopped, to choose a new maximum
+  bool beyond_max = controller.raiseBeyondMax && !balance_gains().running;
+  int direction = (controller.dpadUp || beyond_max) - controller.dpadDown;
   bool phone_lost = controller.lastUpdate == 0 || (long)(millis() - controller.lastUpdate) > 500;
   if (direction != 0 || phone_lost || hip_motor_blocked() || !hip_motor_holding())
     wanted_height = -1;
@@ -194,7 +196,7 @@ void change_height() {
   }
 
   // The robot is not ready to move: the legs wait, but this is not a blocked leg
-  hip_motor_change_height(balance_height_allowed(direction) ? direction : 0);
+  hip_motor_change_height(balance_height_allowed(direction) ? direction : 0, beyond_max);
 }
 
 void control_task(void *) {
@@ -240,6 +242,10 @@ void control_task(void *) {
         }
       } else if (command[0] == 'H' && command[1] == 'S') {
         hip_motor_change_stiffness(atof(command + 2));   // for example HS+0.5
+      } else if (strcmp(command, "HMAX") == 0) {
+        // The calibrated heights are percentages of the maximum, so they are no longer valid
+        if (!balance_gains().running && hip_motor_set_max_height())
+          zero_angle_clear();
       } else if (command[0] == 'H') {
         wanted_height = constrain(atoi(command + 1), 0, 100);
       } else {
@@ -296,6 +302,7 @@ void setup() {
 
   wheel_motor_init();
   zero_angle_load();
+  hip_motor_load_settings();
   balance_init();
   web_controller_init(false);
   logger_init();

@@ -58,7 +58,11 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
     #zerosPanel.open { display:flex; }
     #zerosPanel > * { flex-shrink:0; }
-    #zerosPanel .gain-btn { height:46px; }
+    #zerosPanel .gain-btn { height:46px; width:56px; }
+    #zerosPanel .gain-btn.active { background:#388bfd; }
+    #zerosPanel .gain-value { width:48px; font-size:22px; }
+    #hipSettings { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 26px; }
+    #maxBtn { width:96px !important; font-size:14px !important; }
     #zeroPoints { display:flex; gap:6px; }
     .zero-point {
       width:clamp(64px, 14vw, 100px); padding:6px 4px; border-radius:10px; border:2px solid #30363d;
@@ -204,11 +208,19 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     <div id="zeroPoints"></div>
     <button id="zeroBtn" disabled>Calibrer le zero ici</button>
     <div id="zeroHelp"></div>
-    <div class="gain-row">
-      <span class="gain-title">Raideur hanches</span>
-      <button class="gain-btn" id="softer" disabled>&minus; 0.5</button>
-      <span class="gain-value" id="stiffness">-</span>
-      <button class="gain-btn" id="stiffer" disabled>+ 0.5</button>
+    <div id="hipSettings">
+      <div class="gain-row">
+        <span class="gain-title">Max<br><span id="maxAngle">-</span></span>
+        <button class="gain-btn" id="maxDown" disabled>&#9660;</button>
+        <button class="gain-btn" id="maxUp" disabled>&#9650;</button>
+        <button class="gain-btn" id="maxBtn" disabled>Max ici</button>
+      </div>
+      <div class="gain-row">
+        <span class="gain-title">Raideur<br>hanches</span>
+        <button class="gain-btn" id="softer" disabled>&minus; 0.5</button>
+        <span class="gain-value" id="stiffness">-</span>
+        <button class="gain-btn" id="stiffer" disabled>+ 0.5</button>
+      </div>
     </div>
   </div>
 
@@ -275,7 +287,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     lx:0, ly:0, rx:0, ry:0,
     l1:false, r1:false, l2:0, r2:0,
     triangle:false, circle:false, cross:false, square:false,
-    dpadUp:false, dpadDown:false, dpadLeft:false, dpadRight:false
+    dpadUp:false, dpadDown:false, dpadLeft:false, dpadRight:false, raiseBeyondMax:false
   };
 
   let ws;
@@ -343,6 +355,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     return { height, point, angle: point.querySelector('.zero-angle') };
   });
   zeroBtn.addEventListener('click', () => sendCommand('ZERO'));
+  const maxBtn = document.getElementById('maxBtn');
+  maxBtn.addEventListener('click', () => sendCommand('HMAX'));
   document.getElementById('softer').addEventListener('click', () => sendCommand('HS-0.5'));
   document.getElementById('stiffer').addEventListener('click', () => sendCommand('HS+0.5'));
 
@@ -359,11 +373,16 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       point.querySelector('button').disabled = !robot || !robot.hips;
     });
     const measuring = !!robot && robot.zeroProgress >= 0;
+    document.getElementById('maxAngle').textContent = robot ? robot.maxAngle.toFixed(1) + '\u00b0' : '-';
+    const canSetMax = !!robot && robot.hips && !robot.running;
+    document.getElementById('maxUp').disabled = !canSetMax;
+    maxBtn.disabled = !canSetMax || robot.height < 20;
     zeroBtn.disabled = !robot || !robot.running || !here || measuring;
     zeroBtn.textContent = measuring ? `Mesure ${robot.zeroProgress} %` : 'Calibrer le zero ici';
     zeroHelp.textContent = !robot ? '' :
       robot.blocked ? 'Une jambe est bloquee' :
-      !robot.running ? 'Appuie sur START, puis lache le robot' :
+      !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Au-dessus du max : "Max ici" efface les zeros' :
+      !robot.running ? 'START pour calibrer. Max : tiens le robot, monte avec \u25b2, puis "Max ici"' :
       measuring ? 'Ne touche pas le robot' :
       robot.unsaved ? 'Sera enregistre au prochain STOP' :
       `Hauteur ${robot.height.toFixed(0)} %` + (here ? '' : ' : va sur une des 5 hauteurs');
@@ -530,6 +549,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindButton(document.getElementById('dpadDown'), 'dpadDown');
   bindButton(document.getElementById('dpadLeft'), 'dpadLeft');
   bindButton(document.getElementById('dpadRight'), 'dpadRight');
+  bindButton(document.getElementById('maxUp'), 'raiseBeyondMax');
+  bindButton(document.getElementById('maxDown'), 'dpadDown');
 </script>
 </body>
 </html>
@@ -572,6 +593,7 @@ void handleMessage(char* json) {
   controller.dpadDown  = doc["dpadDown"] | false;
   controller.dpadLeft  = doc["dpadLeft"] | false;
   controller.dpadRight = doc["dpadRight"] | false;
+  controller.raiseBeyondMax = doc["raiseBeyondMax"] | false;
   controller.lastUpdate = millis();
   if (verbose_state) {
     Serial.printf(
@@ -665,6 +687,7 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["released"] = status.hips_released;
   doc["height"] = status.height;
   doc["blocked"] = status.legs_blocked;
+  doc["maxAngle"] = status.max_leg_angle;
   doc["stiffness"] = status.hip_stiffness;
   JsonArray zeros = doc["zeros"].to<JsonArray>();
   for (int i = 0; i < ZERO_COUNT; i++)
@@ -700,5 +723,6 @@ void watchdog() {
     controller.crossBtn = false; controller.squareBtn = false;
     controller.dpadUp = false; controller.dpadDown = false;
     controller.dpadLeft = false; controller.dpadRight = false;
+    controller.raiseBeyondMax = false;
   }
 }

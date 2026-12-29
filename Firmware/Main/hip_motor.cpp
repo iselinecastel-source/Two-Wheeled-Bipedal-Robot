@@ -6,6 +6,7 @@
 // https://docs.odriverobotics.com/v/latest/guides/arduino-can-guide.html
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include "ODriveCAN.h"
 #include "hip_motor.h"
 #include "driver/twai.h"
@@ -160,7 +161,8 @@ static float hold_position1;
 
 // The motors are mirrored: these directions push the robot up
 const float HIP_UP_0 = -1, HIP_UP_1 = 1;
-const float MAX_TRAVEL = 0.5f;      // highest position above the start [motor turns], 22.5 deg of the leg
+const float TRAVEL_LIMIT = 1.0f;    // never further, even when the maximum height is being set [motor turns], 45 deg
+static float max_travel = 0.5f;     // 100 % of the height, set from the phone and saved [motor turns], 22.5 deg
 const float TRAVEL_SPEED = 0.1f;    // [motor turns/s], 4.5 deg/s of the leg
 const float MAX_LAG = 0.06f;        // the target waits for a leg that is this far behind [motor turns]
 const uint32_t BLOCKED_TIME = 2000;   // [ms]
@@ -376,7 +378,8 @@ static float travel_of_leg(int leg) {
   return (odrv1_user_data.last_feedback.Pos_Estimate - start_position1) * HIP_UP_1;
 }
 
-void hip_motor_change_height(int direction) {
+void hip_motor_change_height(int direction, bool beyond_max) {
+  float travel_before = travel;
   static uint32_t last_progress = 0;   // millis()
   static int last_direction = 1;
   static int strong_count = 0;
@@ -411,17 +414,36 @@ void hip_motor_change_height(int direction) {
     last_progress = millis();
   }
 
-  travel = constrain(travel, 0.0f, MAX_TRAVEL);
+  // Above the maximum (it can only happen while setting it), the legs may stay there or go down
+  travel = constrain(travel, 0.0f, beyond_max ? TRAVEL_LIMIT : max(max_travel, travel_before));
   hold_position0 = start_position0 + HIP_UP_0 * travel;
   hold_position1 = start_position1 + HIP_UP_1 * travel;
 }
 
+bool hip_motor_set_max_height() {
+  if (!holding || travel < 0.1f)
+    return false;
+  max_travel = travel;
+  Preferences memory;
+  memory.begin("robot", false);
+  memory.putFloat("max_travel", max_travel);
+  memory.end();
+  return true;
+}
+
+void hip_motor_load_settings() {
+  Preferences memory;
+  memory.begin("robot", true);
+  max_travel = constrain(memory.getFloat("max_travel", max_travel), 0.1f, TRAVEL_LIMIT);
+  memory.end();
+}
+
 float hip_motor_height() {
-  return 50 * (travel_of_leg(0) + travel_of_leg(1)) / MAX_TRAVEL;
+  return 50 * (travel_of_leg(0) + travel_of_leg(1)) / max_travel;
 }
 
 float hip_motor_target_height() {
-  return 100 * travel / MAX_TRAVEL;
+  return 100 * travel / max_travel;
 }
 
 bool hip_motor_blocked() {
@@ -481,6 +503,7 @@ void hip_motor_status(RobotStatus &status) {
   status.hips_ok = holding;
   status.hips_released = released;
   status.height = hip_motor_height();
+  status.max_leg_angle = max_travel * 360 / 8;
   status.legs_blocked = blocked != 0;
   status.hip_stiffness = isnan(torque_per_amp) ? NAN : stiffness;
   status.hip_voltage = odrv0_user_data.supply_voltage;

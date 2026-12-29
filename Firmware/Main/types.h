@@ -17,6 +17,7 @@ struct RobotStatus {
   bool hips_released;      // off on purpose, to move the legs by hand
   float height;            // of the legs, 0 = where they were locked, 100 = highest [%]
   bool legs_blocked;
+  float max_leg_angle;     // rotation of the legs between 0 and 100 % [deg]
   float hip_stiffness;     // 1 = original PID of the motors, NAN if it could not be set
   float pitch;             // [deg]
   float wheel_speed;       // average of the two wheels [rad/s]
@@ -36,5 +37,6 @@ struct ControllerState {
   bool l1 = false, r1 = false;
   bool triangleBtn = false, circleBtn = false, crossBtn = false, squareBtn = false;
   bool dpadUp = false, dpadDown = false, dpadLeft = false, dpadRight = false;
+  bool raiseBeyondMax = false;    // from the calibration page
   unsigned long lastUpdate = 0;   // millis() of the last message received
 };

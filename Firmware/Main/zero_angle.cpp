@@ -40,6 +40,12 @@ void zero_angle_set(int index, float angle) {
   unsaved = true;
 }
 
+void zero_angle_clear() {
+  for (float &angle : angles)
+    angle = NAN;
+  unsaved = true;
+}
+
 float zero_angle_get(int index) {
   return angles[index];
 }

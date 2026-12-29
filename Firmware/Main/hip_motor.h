@@ -12,7 +12,12 @@ void hip_motor_release();
 // Moves both legs slowly while it is called with 1 (up) or -1 (down). 0 stops them.
 // The height at which the legs were locked is the lowest one.
 // Call it every 10 ms. A leg that stays blocked for 2 s, or needs too much current, stops both.
-void hip_motor_change_height(int direction);
+// beyond_max: may go above 100 %, to choose a new maximum.
+void hip_motor_change_height(int direction, bool beyond_max = false);
+
+// The present height becomes 100 % and is saved. Only with the wheel motors off: writing stops both cores.
+bool hip_motor_set_max_height();
+void hip_motor_load_settings();   // at startup
 
 float hip_motor_height();          // measured, average of the two legs [%]
 float hip_motor_target_height();   // [%]
