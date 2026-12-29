@@ -2,7 +2,7 @@
 
 struct BalanceGains {
   double Kp_angle, Ki_angle, Kd_angle;
-  double Kp_velocity, Ki_velocity, Kd_velocity;
+  double Kp_velocity, Ki_velocity;
   double max_speed;   // at full stick [km/h]
   bool running;       // false: motors off
 };
@@ -10,13 +10,12 @@ struct BalanceGains {
 void balance_init();
 
 // Applies one command. Returns false if it is not valid.
-//   AP8     sets a gain (AP, AI, AD, VP, VI, VD)
-//   KM1.2   sets the speed at full stick [km/h]
-//   AP+0.5  changes it by this amount
 //   START, STOP
+//   ZERO    calibrates the balance angle at this height
+//   and the gain commands of settings.h
 bool balance_command(String command);
 
-BalanceGains balance_gains();
+BalanceGains balance_gains();   // used now, at the present height
 
 // Applies a command from the serial port and prints the gains. Returns false if it is not valid.
 bool balance_serial(const String &line);

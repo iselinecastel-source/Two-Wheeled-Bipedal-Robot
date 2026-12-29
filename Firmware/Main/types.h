@@ -17,6 +17,7 @@ struct RobotStatus {
   bool hips_released;      // off on purpose, to move the legs by hand
   float height;            // of the legs, 0 = where they were locked, 100 = highest [%]
   bool legs_blocked;
+  bool legs_waiting;       // asked to move, but the robot has to balance first
   float leg1_angle, leg2_angle;   // measured from the lowest position [deg]
   float max_leg_angle;     // rotation of the legs between 0 and 100 % [deg]
   float hip_stiffness;     // 1 = original PID of the motors, NAN until the torque of the motors is measured

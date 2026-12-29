@@ -65,6 +65,7 @@ Firmware/Main/          Main firmware
   pid.*                 Balance controller and serial tuning
   wheel_motor.*         Wheel motors (SimpleFOC)
   web_controller.*      Wi-Fi access point and phone controller
+  settings.*            Gains for each height, kept without power
   zero_angle.*          Calibrated balance angle for each height
   hip_motor.*           Hip motors (ODrive over CAN): hold and move the legs
   encoder.*             Wheel encoders, with error detection
@@ -123,7 +124,8 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    | Command | Sets |
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
-   | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
+   | `VP`, `VI` + value | Kp, Ki of the velocity loop |
+   | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 5 |
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
@@ -147,7 +149,15 @@ In the **Zeros** section of the phone page, with the robot balancing on its own:
 2. Press **Calibrer le zero ici** and do not touch the robot: it averages its pitch for 4 s.
 3. Repeat for the other heights, then press `STOP`. The angles are saved in the ESP32 at that moment, with the motors off.
 
-The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **Raideur hanches** makes the hips stiffer than the PID saved in their motors (1 = that PID, 5 = five times stiffer). The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
+The heights are measured from the position where the legs were locked, so always lock them at their lowest position. **HAN**, in the **Gains** section, makes the hips stiffer than the PID saved in their motors (1 = that PID, 5 = five times stiffer). Too stiff, the hip motors vibrate, mostly when the legs carry no weight, and the gyroscope passes the vibration on to the wheels. The new gains are sent to the motors but not saved in them. These gains need the torque per amp of the motors, which is measured once while the legs carry the weight of the robot, then saved. Until then, the page shows `?` and the motors keep their own PID: hold the robot upright with its wheels on the ground and raise it a little with ▲.
+
+### Gains for each height
+
+By default, the **Gains** section applies to every height. In the **Zeros** section, the **Base** button of a height opens its own gains: change a value, and this height gets its own copy (the button shows **Perso**). Between two heights, the gains change progressively. **Gains de base** goes back to the common ones.
+
+### What is saved
+
+The gains, the maximum speed, the calibrated angles and the maximum height are kept when the robot is unplugged. They are saved **when the wheels are off**, about 1 s after `STOP`, because writing in the flash memory stops the wheel control for a moment.
 
 ## Record a test
 
@@ -190,7 +200,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 ## Known limitations
 
-- **Gain and stiffness changes are not saved.** After a restart, they go back to the values in `pid.cpp` and `hip_motor.cpp`. The calibrated balance angles are saved.
+- **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 

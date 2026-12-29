@@ -13,6 +13,7 @@
 #include "hip_motor.h"
 #include "pid.h"
 #include "zero_angle.h"
+#include "settings.h"
 #include "logger.h"
 #include "black_box.h"
 #include <esp_system.h>
@@ -100,7 +101,7 @@ void send_info() {
   g["AD"] = gains.Kd_angle;
   g["VP"] = gains.Kp_velocity;
   g["VI"] = gains.Ki_velocity;
-  g["VD"] = gains.Kd_velocity;
+  g["HS"] = settings_base().HS;
   g["KM"] = gains.max_speed;
 
 #define LOG_NAME(name) #name ","
@@ -158,7 +159,6 @@ void log_measurements(int32_t late_us) {
   fast.gain_ad = gains.Kd_angle;
   fast.gain_vp = gains.Kp_velocity;
   fast.gain_vi = gains.Ki_velocity;
-  fast.gain_vd = gains.Kd_velocity;
   fast.running = balance_active();
   fast.lifted = balance_lifted();
   fast.hip_load_a = hip_motor_load();
@@ -214,7 +214,9 @@ void change_height() {
   }
 
   // The robot is not ready to move: the legs wait, but this is not a blocked leg
-  hip_motor_change_height(balance_height_allowed(direction) ? direction : 0, beyond_max);
+  bool allowed = balance_height_allowed(direction);
+  status.legs_waiting = direction != 0 && !allowed;
+  hip_motor_change_height(allowed ? direction : 0, beyond_max);
 }
 
 // Why the ESP32 started: an unexpected restart looks like a normal one from outside
@@ -243,6 +245,7 @@ void control_task(void *) {
     last_start = start;
 
     change_height();
+    hip_motor_set_stiffness(settings_gains(status.height).HS);
     hip_motor_move();
 
     // Serial port: START, STOP, gain changes and the commands of the logger
@@ -271,13 +274,11 @@ void control_task(void *) {
           initialize();
           last_wake = xTaskGetTickCount();
         }
-      } else if (command[0] == 'H' && command[1] == 'S') {
-        hip_motor_change_stiffness(atof(command + 2));   // for example HS+0.5
       } else if (strcmp(command, "HMAX") == 0) {
         // The calibrated heights are percentages of the maximum, so they are no longer valid
         if (!balance_gains().running && hip_motor_set_max_height())
           zero_angle_clear();
-      } else if (command[0] == 'H') {
+      } else if (command[0] == 'H' && command[1] != 'S') {
         wanted_height = constrain(atoi(command + 1), 0, 100);
       } else {
         if (strcmp(command, "STOP") == 0)
@@ -304,6 +305,7 @@ void control_task(void *) {
 
     // Writing in the flash memory stops both cores for a moment: only when the motors are off
     if (!balance_active()) {
+      settings_save();
       zero_angle_save();
       hip_motor_save_settings();
     }
@@ -334,6 +336,7 @@ void setup() {
     delay(10);
 
   wheel_motor_init();
+  settings_load();
   zero_angle_load();
   hip_motor_load_settings();
   balance_init();

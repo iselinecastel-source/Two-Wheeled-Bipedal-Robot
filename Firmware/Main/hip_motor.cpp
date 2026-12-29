@@ -187,7 +187,7 @@ static int blocked = 0;             // direction in which a leg was blocked, 0 =
 const float POSITION_GAIN = 20;     // [turns/s per turn]
 const float SPEED_GAIN = 0.75f;     // [A per turn/s]
 const float SPEED_INTEGRAL = 2.5f;  // [A per turn]
-static float stiffness = 2;         // multiplies SPEED_GAIN
+static float stiffness = 1;         // multiplies SPEED_GAIN
 static bool settings_unsaved = false;
 static uint32_t last_movement = 0;   // millis()
 static float load = 0;               // [A]
@@ -522,8 +522,12 @@ bool hip_motor_blocked() {
   return blocked != 0;
 }
 
-void hip_motor_change_stiffness(float change) {
-  stiffness = constrain(stiffness + change, 1.0f, 5.0f);
+void hip_motor_set_stiffness(float wanted) {
+  static uint32_t last_sent = 0;
+  if (fabsf(wanted - stiffness) < 0.02f || millis() - last_sent < 100)
+    return;
+  last_sent = millis();
+  stiffness = wanted;
   send_gains();
 }
 

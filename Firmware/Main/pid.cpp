@@ -7,6 +7,7 @@
 #include <PID_v1.h>
 
 #include "pid.h"
+#include "settings.h"
 #include "zero_angle.h"
 #include "logger.h"
 
@@ -23,23 +24,13 @@ static BalanceTerms terms = {};
 // The motors stay off until the START command (phone or serial)
 bool running = false;
 
-// Angle PID gains: the robot balances and recovers from a push with these
-double Kp_angle = 6;
-double Ki_angle = 16;
-double Kd_angle = 0.2;
-
-// Velocity PID gains
-double Kp_velocity = 0.4;
-double Ki_velocity = 0.15;
-double Kd_velocity = 0;
+// Gains used now. They come from settings.cpp and depend on the height of the legs.
+double Kp_angle = 0, Ki_angle = 0, Kd_angle = 0;
+double Kp_velocity = 0, Ki_velocity = 0;
 
 // Max output of the angle loop [rad/s]. It must stay well above the driving speed: to slow down or
 // to catch itself, the robot first has to go faster than that.
 double angle_limit = 20;
-
-// Speed at full stick [km/h]
-double max_speed = 1.0;
-const double MAX_SPEED_LIMIT = 1.7;   // half of angle_limit
 
 double velocity_limit = 4;   // max output of the velocity loop: lean on each side of the balance angle [deg]
 
@@ -85,7 +76,7 @@ PID velocityPID(
     &desired_velocity,
     Kp_velocity,
     Ki_velocity,
-    Kd_velocity,
+    0,
     REVERSE
 );
 
@@ -98,15 +89,23 @@ static void reset_pid(PID &pid, double &output) {
 
 // Keeps the memory of the PID, so a gain can change while the robot balances.
 // Exception: when Ki goes to 0, nothing else would clear what the integral has accumulated.
-static void set_gains(PID &pid, double &output, double Kp, double Ki, double Kd) {
+static void set_gains(PID &pid, double &output, double Kp, double Ki) {
+  if (Kp == pid.GetKp() && Ki == pid.GetKi())
+    return;
   bool clear_integral = Ki == 0 && pid.GetKi() != 0;
-  pid.SetTunings(Kp, Ki, Kd);
+  pid.SetTunings(Kp, Ki, 0);
   if (clear_integral) reset_pid(pid, output);
 }
 
 static void apply_gains() {
-  set_gains(anglePID, angle_output, Kp_angle, Ki_angle, 0);   // D is added in balance_update
-  set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity, Kd_velocity);
+  Gains gains = settings_gains(leg_height);
+  Kp_angle = gains.AP;
+  Ki_angle = gains.AI;
+  Kd_angle = gains.AD;
+  Kp_velocity = gains.VP;
+  Ki_velocity = gains.VI;
+  set_gains(anglePID, angle_output, Kp_angle, Ki_angle);   // D is added in balance_update
+  set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity);
 }
 
 void balance_init() {
@@ -123,12 +122,9 @@ void balance_init() {
   Serial.println("[BALANCE READY]");
   Serial.println("Commands:");
   Serial.println("START, STOP");
-  Serial.println("AP[value] angle Kp");
-  Serial.println("AI[value] angle Ki");
-  Serial.println("AD[value] angle Kd");
-  Serial.println("VP[value] velocity Kp");
-  Serial.println("VI[value] velocity Ki");
-  Serial.println("VD[value] velocity Kd");
+  Serial.println("AP, AI, AD + value: angle Kp, Ki, Kd");
+  Serial.println("VP, VI + value: velocity Kp, Ki");
+  Serial.println("HS + value: hip stiffness, KM + value: speed at full stick");
 }
 
 bool balance_command(String command) {
@@ -150,44 +146,21 @@ bool balance_command(String command) {
     return true;
   }
 
-  if (command.length() < 3)
-    return false;
-
-  double *gain;
-  if (command.startsWith("AP")) gain = &Kp_angle;
-  else if (command.startsWith("AI")) gain = &Ki_angle;
-  else if (command.startsWith("AD")) gain = &Kd_angle;
-  else if (command.startsWith("VP")) gain = &Kp_velocity;
-  else if (command.startsWith("VI")) gain = &Ki_velocity;
-  else if (command.startsWith("VD")) gain = &Kd_velocity;
-  else if (command.startsWith("KM")) gain = &max_speed;
-  else return false;
-
-  double value = command.substring(2).toFloat();
-
-  // "+0.5" or "-0.5": relative change, rounded to 2 decimals
-  if (command.charAt(2) == '+' || command.charAt(2) == '-')
-    value = round((*gain + value) * 100) / 100;
-
-  // The PID library refuses negative gains
-  *gain = value > 0 ? value : 0;
-  max_speed = min(max_speed, MAX_SPEED_LIMIT);
-
-  apply_gains();
-  return true;
+  return settings_command(command.c_str());
 }
 
 BalanceGains balance_gains() {
   return {
     Kp_angle, Ki_angle, Kd_angle,
-    Kp_velocity, Ki_velocity, Kd_velocity,
-    max_speed, running
+    Kp_velocity, Ki_velocity,
+    settings_max_speed(), running
   };
 }
 
 bool balance_serial(const String &line) {
   if (!balance_command(line))
     return false;
+  apply_gains();
 
   Serial.println(running ? "[PID UPDATE] running" : "[PID UPDATE] stopped, send START");
 
@@ -201,9 +174,7 @@ bool balance_serial(const String &line) {
   Serial.print("Velocity PID: ");
   Serial.print(Kp_velocity);
   Serial.print(" ");
-  Serial.print(Ki_velocity);
-  Serial.print(" ");
-  Serial.println(Kd_velocity);
+  Serial.println(Ki_velocity);
 
   return true;
 }
@@ -222,7 +193,8 @@ bool balance_height_allowed(int direction) {
   last_height_change = millis();
   if (direction > 0 && fabs(balance_angle) > MAX_BALANCE_ANGLE - 2)
     return false;
-  return fabs(desired_pitch) < 1.5 && fabs(measured_velocity) < 3;
+  // Without a calibration, a high correction means that the balance angle did not follow yet
+  return fabs(desired_pitch) < (zero_angle_calibrated() ? 3 : 1.5) && fabs(measured_velocity) < 3;
 }
 
 BalanceTerms balance_terms() {
@@ -330,6 +302,7 @@ float balance_update(
     float hip_load
 ) {
   leg_height += 0.05 * (height - leg_height);   // 0.2 s
+  apply_gains();
   update_lifted(robot_pitch - balance_angle, robot_pitch_rate, height, hip_load);
   if (lifted)
     joystick_velocity = 0;
@@ -359,7 +332,7 @@ float balance_update(
   // Called at 100 Hz. Each PID skips the calls that come before its own sample time.
   if (velocityPID.Compute()) {
     terms.speed_p = -Kp_velocity * (desired_velocity - measured_velocity);
-    terms.speed_i = desired_pitch - terms.speed_p;   // includes D, which is normally 0
+    terms.speed_i = desired_pitch - terms.speed_p;
   }
   if (anglePID.Compute()) {
     terms.angle_p = Kp_angle * (desired_pitch - pitch);
