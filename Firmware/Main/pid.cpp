@@ -31,7 +31,14 @@ double Kp_velocity = 0;
 double Ki_velocity = 0;
 double Kd_velocity = 0;
 
-double angle_limit = 10;     // max output of the angle loop [rad/s]
+// Max output of the angle loop [rad/s]. It must stay well above the driving speed: to slow down or
+// to catch itself, the robot first has to go faster than that.
+double angle_limit = 20;
+
+// Speed at full stick [km/h]
+double max_speed = 1.0;
+const double MAX_SPEED_LIMIT = 1.7;   // half of angle_limit
+
 double velocity_limit = 2;   // max output of the velocity loop [deg]
 
 PID anglePID(
@@ -121,6 +128,7 @@ bool balance_command(String command) {
   else if (command.startsWith("VP")) gain = &Kp_velocity;
   else if (command.startsWith("VI")) gain = &Ki_velocity;
   else if (command.startsWith("VD")) gain = &Kd_velocity;
+  else if (command.startsWith("KM")) gain = &max_speed;
   else return false;
 
   double value = command.substring(2).toFloat();
@@ -131,6 +139,7 @@ bool balance_command(String command) {
 
   // The PID library refuses negative gains
   *gain = value > 0 ? value : 0;
+  max_speed = min(max_speed, MAX_SPEED_LIMIT);
 
   apply_gains();
   return true;
@@ -140,7 +149,7 @@ BalanceGains balance_gains() {
   return {
     Kp_angle, Ki_angle, Kd_angle,
     Kp_velocity, Ki_velocity, Kd_velocity,
-    running
+    max_speed, running
   };
 }
 

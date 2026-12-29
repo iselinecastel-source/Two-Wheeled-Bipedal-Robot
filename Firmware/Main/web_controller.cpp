@@ -52,7 +52,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     .gain-group { display:flex; flex-direction:column; gap:10px; }
     .gain-title { text-align:center; font-size:14px; color:#8b949e; }
     .gain-row { display:flex; align-items:center; gap:8px; }
-    .gain-name { width:30px; font-size:18px; font-weight:bold; color:#8b949e; }
+    .gain-name { width:38px; font-size:17px; font-weight:bold; color:#8b949e; }
     .gain-value { width:76px; text-align:center; font-size:26px; font-weight:bold; font-variant-numeric:tabular-nums; }
     .gain-btn {
       width:76px; height:58px; border-radius:12px; border:2px solid #30363d;
@@ -259,7 +259,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
     'Angle': { AP:0.5, AI:1, AD:0.02 },
-    'Vitesse': { VP:0.05, VI:0.05, VD:0.01 }
+    'Vitesse (MAX en km/h)': { VP:0.05, VI:0.05, KM:0.1 }
   };
   const gainValues = {};
 
@@ -276,7 +276,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     for (const [name, step] of Object.entries(steps)) {
       const row = document.createElement('div');
       row.className = 'gain-row';
-      row.innerHTML = `<span class="gain-name">${name}</span>
+      row.innerHTML = `<span class="gain-name">${name === 'KM' ? 'MAX' : name}</span>
         <button class="gain-btn" disabled>&minus; ${step}</button>
         <span class="gain-value">-</span>
         <button class="gain-btn" disabled>+ ${step}</button>`;
@@ -568,6 +568,7 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["VP"] = gains.Kp_velocity;
   doc["VI"] = gains.Ki_velocity;
   doc["VD"] = gains.Kd_velocity;
+  doc["KM"] = gains.max_speed;
   doc["running"] = gains.running;
   doc["initializing"] = status.initializing;
   doc["wheel1"] = status.wheel1_ok;

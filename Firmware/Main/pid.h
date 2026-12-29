@@ -3,13 +3,15 @@
 struct BalanceGains {
   double Kp_angle, Ki_angle, Kd_angle;
   double Kp_velocity, Ki_velocity, Kd_velocity;
-  bool running;   // false: motors off
+  double max_speed;   // at full stick [km/h]
+  bool running;       // false: motors off
 };
 
 void balance_init();
 
 // Applies one command. Returns false if it is not valid.
 //   AP8     sets a gain (AP, AI, AD, VP, VI, VD)
+//   KM1.2   sets the speed at full stick [km/h]
 //   AP+0.5  changes it by this amount
 //   START, STOP
 bool balance_command(String command);

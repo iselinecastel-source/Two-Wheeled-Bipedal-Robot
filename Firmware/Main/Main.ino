@@ -16,7 +16,7 @@
 #include <ArduinoJson.h>
 
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
-const float JOYSTICK_MAX_SPEED = 3.0f;      // wheel speed at full stick [rad/s]
+const float WHEEL_RADIUS = 0.0475f;         // [m]
 const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
 RobotStatus status = {};
@@ -50,6 +50,11 @@ void update_status() {
   web_controller_send_status(balance_gains(), status);
 }
 
+// Wheel speed asked by the left stick [rad/s]. A negative speed drives forward.
+float joystick_speed() {
+  return -controller.ly * balance_gains().max_speed / 3.6f / WHEEL_RADIUS;
+}
+
 void balance() {
   imu = imu_read();
   status.pitch = imu.pitch;
@@ -59,7 +64,7 @@ void balance() {
     imu.pitch,
     imu.pitch_rate,
     status.wheel_speed,
-    -controller.ly * JOYSTICK_MAX_SPEED   // a negative speed drives forward
+    joystick_speed()
   );
 
   // Right stick to the right: the left wheel goes faster, the right wheel slower.
@@ -77,7 +82,6 @@ void send_info() {
   JsonDocument doc;
   doc["firmware_built"] = __DATE__ " " __TIME__;
   doc["supply_voltage_setting"] = SUPPLY_VOLTAGE;
-  doc["joystick_max_speed"] = JOYSTICK_MAX_SPEED;
 
   BalanceGains gains = balance_gains();
   JsonObject g = doc["gains_at_start"].to<JsonObject>();
@@ -87,6 +91,7 @@ void send_info() {
   g["VP"] = gains.Kp_velocity;
   g["VI"] = gains.Ki_velocity;
   g["VD"] = gains.Kd_velocity;
+  g["KM"] = gains.max_speed;
 
 #define LOG_NAME(name) #name ","
   doc["fast_columns"] = FAST_FIELDS(LOG_NAME);
@@ -130,7 +135,7 @@ void log_measurements(int32_t late_us) {
   fast.command_rads = status.command;
   fast.joystick_forward = controller.ly;
   fast.joystick_turn = controller.rx;
-  fast.speed_target_rads = -controller.ly * JOYSTICK_MAX_SPEED;
+  fast.speed_target_rads = joystick_speed();
   fast.turn_rads = controller.rx * TURN_MAX_SPEED;
 
   BalanceGains gains = balance_gains();

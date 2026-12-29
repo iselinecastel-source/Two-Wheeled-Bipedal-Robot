@@ -21,7 +21,7 @@ flowchart LR
 Two PID controllers are cascaded:
 
 1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±2°. To move forward, the robot has to lean forward.
-2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±10 rad/s.
+2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
 
@@ -122,6 +122,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
+   | `KM` + value | Speed at full stick, 1.7 km/h at most |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
 4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it.
