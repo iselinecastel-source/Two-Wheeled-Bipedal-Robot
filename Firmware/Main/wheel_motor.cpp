@@ -26,15 +26,28 @@ BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
 MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, 4);
 MagneticSensorSPI sensor2 = MagneticSensorSPI(AS5048_SPI, 15);
 
-static bool wheel1_ok = false;
-static bool wheel2_ok = false;
-static bool motors_on = false;
+static bool driver1_ok = false;
+static bool driver2_ok = false;
+
+// Exchanged between the two cores
+static volatile bool wheel1_ok = false;
+static volatile bool wheel2_ok = false;
+static volatile bool align_wanted = false;
+static volatile bool power_wanted = false;
+static volatile float speed1_wanted = 0;
+static volatile float speed2_wanted = 0;
+static volatile float measured_speed = 0;
+static volatile uint32_t passes = 0;
 
 // Aligns the encoder with the motor (the wheel moves slightly).
 // With too much friction the wheel does not move and this fails, so each try pushes a bit harder.
 static bool align(BLDCMotor &motor) {
   if (!motor.init())
     return false;
+
+  // Forget the previous alignment
+  motor.sensor_direction = Direction::UNKNOWN;
+  motor.zero_electric_angle = NOT_SET;
 
   for (float voltage = 3; voltage <= 5; voltage += 1) {
     motor.voltage_sensor_align = voltage;   // [V]
@@ -62,8 +75,8 @@ void wheel_motor_init() {
   driver.voltage_limit = 12;    // [V]
   driver2.voltage_limit = 12;
 
-  bool driver1_ok = driver.init();
-  bool driver2_ok = driver2.init();
+  driver1_ok = driver.init();
+  driver2_ok = driver2.init();
 
   motor.linkDriver(&driver);
   motor2.linkDriver(&driver2);
@@ -78,15 +91,53 @@ void wheel_motor_init() {
 
   motor.controller = MotionControlType::velocity;
   motor2.controller = MotionControlType::velocity;
+}
 
-  wheel1_ok = driver1_ok && align(motor);
-  wheel2_ok = driver2_ok && align(motor2);
+void wheel_motor_align() {
+  align_wanted = true;
+  while (align_wanted)
+    delay(10);
+}
 
-  // Off until START. With only one wheel ready, both stay off.
-  if (driver1_ok) motor.disable();
-  if (driver2_ok) motor2.disable();
+void wheel_motor_move() {
+  static bool on = false;
 
-  _delay(1000);
+  if (align_wanted) {
+    wheel1_ok = driver1_ok && align(motor);
+    wheel2_ok = driver2_ok && align(motor2);
+
+    if (driver1_ok) motor.disable();
+    if (driver2_ok) motor2.disable();
+    on = false;
+    align_wanted = false;
+  }
+
+  // With only one wheel ready, both stay off
+  if (!wheel1_ok || !wheel2_ok) {
+    measured_speed = 0;
+    delay(1);
+    return;
+  }
+
+  if (power_wanted != on) {
+    on = !on;
+    if (on) {
+      motor.enable();
+      motor2.enable();
+    } else {
+      motor.disable();
+      motor2.disable();
+    }
+  }
+
+  motor.loopFOC();
+  motor.move(speed1_wanted);
+
+  motor2.loopFOC();
+  motor2.move(speed2_wanted);
+
+  measured_speed = (WHEEL_1_DIRECTION * motor.shaft_velocity + WHEEL_2_DIRECTION * motor2.shaft_velocity) / 2;
+  passes = passes + 1;
 }
 
 bool wheel_motor_ready(int wheel) {
@@ -94,35 +145,18 @@ bool wheel_motor_ready(int wheel) {
 }
 
 void wheel_motor_enable(bool on) {
-  if (!wheel1_ok || !wheel2_ok || on == motors_on)
-    return;
-
-  if (on) {
-    motor.enable();
-    motor2.enable();
-  } else {
-    motor.disable();
-    motor2.disable();
-  }
-  motors_on = on;
-}
-
-void wheel_motor_move() {
-  motor.loopFOC();
-  motor.move();
-
-  motor2.loopFOC();
-  motor2.move();
+  power_wanted = on;
 }
 
 void wheel_motor_setSpeed(float leftSpeed, float rightSpeed) {
-  motor.target = WHEEL_1_DIRECTION * leftSpeed;
-  motor2.target = WHEEL_2_DIRECTION * rightSpeed;
+  speed1_wanted = WHEEL_1_DIRECTION * leftSpeed;
+  speed2_wanted = WHEEL_2_DIRECTION * rightSpeed;
 }
 
-float speed = 0;
-
 float wheel_speed() {
-  speed = (WHEEL_1_DIRECTION * motor.shaftVelocity() + WHEEL_2_DIRECTION * motor2.shaftVelocity()) / 2.0;
-  return speed;
+  return measured_speed;
+}
+
+uint32_t wheel_motor_passes() {
+  return passes;
 }

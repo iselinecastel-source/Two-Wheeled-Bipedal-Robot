@@ -33,10 +33,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
     #topBar {
       position:fixed; top:6px; left:50%; transform:translateX(-50%); z-index:30;
-      display:flex; align-items:center; gap:10px;
+      display:flex; align-items:center; gap:6px;
     }
     #topBar button {
-      min-width:84px; height:38px; border-radius:8px; border:2px solid #30363d;
+      min-width:66px; height:38px; padding:0 6px; border-radius:8px; border:2px solid #30363d;
       background:#21262d; color:#e6edf3; font-size:14px; font-weight:bold;
     }
     #runBtn { background:#1a7f37 !important; }
@@ -62,7 +62,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     .gain-btn:disabled { opacity:0.35; }
 
     #status {
-      font-size:11px; padding:4px 12px; border-radius:20px; background:#21262d; white-space:nowrap;
+      font-size:11px; padding:4px 10px; border-radius:14px; background:#21262d; text-align:center;
     }
     #status.connected { background:#1a7f37; }
     #status.disconnected { background:#8b1a1a; }
@@ -152,7 +152,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
     #debug {
       position:fixed; bottom:2px; left:50%; transform:translateX(-50%);
-      font-size:11px; color:#8b949e; text-align:center; z-index:30; white-space:nowrap;
+      font-size:11px; color:#8b949e; text-align:center; z-index:30; width:96vw;
     }
 
     @media (orientation: portrait) {
@@ -166,6 +166,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   <div id="topBar">
     <button id="gainsBtn">Gains</button>
     <div id="status" class="disconnected">Connexion...</div>
+    <button id="initBtn" disabled>Reinit</button>
     <button id="runBtn" disabled>START</button>
   </div>
 
@@ -255,6 +256,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const gainsPanel = document.getElementById('gainsPanel');
   const gainsBtn = document.getElementById('gainsBtn');
   const runBtn = document.getElementById('runBtn');
+  const initBtn = document.getElementById('initBtn');
   const GAIN_GROUPS = {
     'Angle': { AP:0.5, AI:1, AD:0.02 },
     'Vitesse': { VP:0.05, VI:0.05, VD:0.01 }
@@ -294,20 +296,26 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     const problems = [];
     if (gains && !gains.wheel1) problems.push('Roue 1');
     if (gains && !gains.wheel2) problems.push('Roue 2');
+    if (gains && !gains.imu) problems.push('IMU');
     if (gains && !gains.hips) problems.push('Hanches');
-    runBtn.disabled = !gains || problems.length > 0;
+    runBtn.disabled = !gains || gains.initializing || problems.length > 0;
+    initBtn.disabled = !gains || gains.initializing || gains.running;
     const running = !!gains && gains.running;
     runBtn.textContent = running ? 'STOP' : 'START';
     if (gains) {
-      statusEl.textContent = problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
+      statusEl.textContent = gains.initializing ? 'Initialisation, ne pas bouger' :
+        problems.length ? 'Pas pret : ' + problems.join(', ') : 'Connecte';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
-      debugEl.textContent = `Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s`;
+      debugEl.textContent = `Angle ${show(gains.pitch)} deg | Roues ${show(gains.speed)} rad/s | Commande ${show(gains.command)} rad/s | `
+        + `Boucle roues ${gains.focRate} Hz | Hanches ${show(gains.hipVoltage)} V, ${show(gains.hipCurrent)} A`
+        + (gains.hipFault ? ` | HANCHES COUPEES : ${gains.hipFault}` : '');
     }
     runBtn.classList.toggle('running', running);
   }
 
   runBtn.addEventListener('pointerdown', () => sendCommand(runBtn.textContent));
+  initBtn.addEventListener('click', () => sendCommand('INIT'));
   gainsBtn.addEventListener('pointerdown', () => {
     gainsBtn.textContent = gainsPanel.classList.toggle('open') ? 'Manette' : 'Gains';
   });
@@ -559,12 +567,18 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   doc["VI"] = gains.Ki_velocity;
   doc["VD"] = gains.Kd_velocity;
   doc["running"] = gains.running;
+  doc["initializing"] = status.initializing;
   doc["wheel1"] = status.wheel1_ok;
   doc["wheel2"] = status.wheel2_ok;
+  doc["imu"] = status.imu_ok;
   doc["hips"] = status.hips_ok;
   doc["pitch"] = status.pitch;
   doc["speed"] = status.wheel_speed;
   doc["command"] = status.command;
+  doc["focRate"] = status.foc_rate;
+  doc["hipVoltage"] = status.hip_voltage;
+  doc["hipCurrent"] = status.hip_current;
+  doc["hipFault"] = status.hip_fault;
 
   String json;
   serializeJson(doc, json);

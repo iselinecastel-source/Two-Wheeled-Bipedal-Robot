@@ -30,6 +30,10 @@ bool setupCan() {
         TWAI_MODE_NORMAL
     );
 
+    // The defaults (5) are too small for the messages of 10 ms
+    g_config.tx_queue_len = 16;
+    g_config.rx_queue_len = 32;
+
     twai_timing_config_t t_config;
     switch (CAN_BAUDRATE) {
         case 1000000: t_config = TWAI_TIMING_CONFIG_1MBITS(); break;
@@ -68,7 +72,18 @@ struct ODriveUserData {
   bool received_heartbeat = false;
   Get_Encoder_Estimates_msg_t last_feedback;
   bool received_feedback = false;
+  uint32_t last_heartbeat_time = 0;   // millis()
+  Get_Error_msg_t last_error;
+  bool received_error = false;
+  float current = 0;                  // motor current [A]
 };
+
+// Extreme values of the last 1 to 2 seconds, to know what happened just before a problem
+struct Recent {
+  float voltage_min = 99, current_max = 0;
+};
+static Recent recent, previous;
+static float supply_voltage = 0;
 
 // Keep some application-specific user data for every ODrive.
 ODriveUserData odrv0_user_data;
@@ -79,6 +94,7 @@ void onHeartbeat(Heartbeat_msg_t& msg, void* user_data) {
   ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
   odrv_user_data->last_heartbeat = msg;
   odrv_user_data->received_heartbeat = true;
+  odrv_user_data->last_heartbeat_time = millis();
 }
 
 // Called every time a feedback message arrives from the ODrive
@@ -86,6 +102,23 @@ void onFeedback(Get_Encoder_Estimates_msg_t& msg, void* user_data) {
   ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
   odrv_user_data->last_feedback = msg;
   odrv_user_data->received_feedback = true;
+}
+
+void onBusVoltage(Get_Bus_Voltage_Current_msg_t& msg, void* user_data) {
+  supply_voltage = msg.Bus_Voltage;
+  recent.voltage_min = min(recent.voltage_min, msg.Bus_Voltage);
+}
+
+void onCurrent(Get_Iq_msg_t& msg, void* user_data) {
+  float current = fabs(msg.Iq_Measured);
+  static_cast<ODriveUserData*>(user_data)->current = current;
+  recent.current_max = max(recent.current_max, current);
+}
+
+void onError(Get_Error_msg_t& msg, void* user_data) {
+  ODriveUserData* odrv_user_data = static_cast<ODriveUserData*>(user_data);
+  odrv_user_data->last_error = msg;
+  odrv_user_data->received_error = true;
 }
 
 // Called for every message that arrives on the CAN bus
@@ -98,6 +131,8 @@ void onCanMessage(const CanMsg& msg) {
 static float hold_position0;
 static float hold_position1;
 static bool holding = false;
+static uint32_t holding_since = 0;   // millis()
+static char fault[160] = "";
 
 // Reads the CAN messages until the condition is true. Returns false after the timeout.
 template <typename Condition>
@@ -117,7 +152,65 @@ static bool closed_loop() {
          odrv1_user_data.last_heartbeat.Axis_State == ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL;
 }
 
+// Asks for a value without waiting: the answer arrives in its callback
+template <typename Message>
+static void ask(int node_id) {
+  sendMsg(can_intf, (node_id << 5) | Message::cmd_id, 0, nullptr);
+}
+
+// Off, or silent for 1 s (no power, broken wire)
+static bool is_holding(const ODriveUserData &data) {
+  return data.last_heartbeat.Axis_State == ODriveAxisState::AXIS_STATE_CLOSED_LOOP_CONTROL &&
+         millis() - data.last_heartbeat_time < 1000;
+}
+
+// Writes what each stopped hip says about it
+static void describe_fault() {
+  odrv0_user_data.received_error = false;
+  odrv1_user_data.received_error = false;
+  ask<Get_Error_msg_t>(ODRV0_NODE_ID);
+  ask<Get_Error_msg_t>(ODRV1_NODE_ID);
+  wait_until([] { return odrv0_user_data.received_error && odrv1_user_data.received_error; }, 50);
+
+  int n = snprintf(fault, sizeof(fault), "Apres %lu s, min %.1f V, max %.1f A.",
+                   (unsigned long)((millis() - holding_since) / 1000),
+                   min(recent.voltage_min, previous.voltage_min),
+                   max(recent.current_max, previous.current_max));
+
+  const ODriveUserData *hips[] = {&odrv0_user_data, &odrv1_user_data};
+  for (int i = 0; i < 2 && n < (int)sizeof(fault); i++) {
+    const ODriveUserData &hip = *hips[i];
+    if (is_holding(hip))
+      continue;
+    if (millis() - hip.last_heartbeat_time >= 1000)
+      n += snprintf(fault + n, sizeof(fault) - n, " H%d muette", i + 1);
+    else
+      n += snprintf(fault + n, sizeof(fault) - n, " H%d etat %u err %lX/%lX/%lX", i + 1,
+                    (unsigned)hip.last_heartbeat.Axis_State,
+                    (unsigned long)hip.last_heartbeat.Axis_Error,
+                    hip.received_error ? (unsigned long)hip.last_error.Active_Errors : 0UL,
+                    hip.received_error ? (unsigned long)hip.last_error.Disarm_Reason : 0UL);
+  }
+  Serial.printf("Hip motors stopped. %s\n", fault);
+}
+
 bool hip_motor_init() {
+  holding = false;
+  fault[0] = 0;
+  recent = previous = Recent();
+  odrv0_user_data = ODriveUserData();
+  odrv1_user_data = ODriveUserData();
+
+  odrv0.onBusVI(onBusVoltage);
+  odrv0.onCurrents(onCurrent, &odrv0_user_data);
+  odrv1.onCurrents(onCurrent, &odrv1_user_data);
+  odrv0.onError(onError, &odrv0_user_data);
+  odrv1.onError(onError, &odrv1_user_data);
+
+  // Restart the CAN driver after a first try
+  twai_stop();
+  twai_driver_uninstall();
+
   // Register callbacks for the heartbeat and encoder feedback messages
   odrv0.onFeedback(onFeedback, &odrv0_user_data);
   odrv0.onStatus(onHeartbeat, &odrv0_user_data);
@@ -161,6 +254,7 @@ bool hip_motor_init() {
   hold_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
   hold_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
   holding = true;
+  holding_since = millis();
 
   Serial.println("Hip motors: holding");
   return true;
@@ -172,15 +266,34 @@ void hip_motor_move() {
 
   pumpEvents(can_intf);
 
-  // 100 Hz. Sending does not wait, so it does not slow the wheels down.
-  static uint32_t last_send = 0;
-  if (millis() - last_send >= 10) {
-    last_send = millis();
-    odrv0.setPosition(hold_position0);
-    odrv1.setPosition(hold_position1);
+  if (!is_holding(odrv0_user_data) || !is_holding(odrv1_user_data)) {
+    describe_fault();
+    holding = false;
+    return;
+  }
+
+  // Sending does not wait
+  odrv0.setPosition(hold_position0);
+  odrv1.setPosition(hold_position1);
+  ask<Get_Bus_Voltage_Current_msg_t>(ODRV0_NODE_ID);
+  ask<Get_Iq_msg_t>(ODRV0_NODE_ID);
+  ask<Get_Iq_msg_t>(ODRV1_NODE_ID);
+
+  static uint32_t last_second = 0;
+  if (millis() - last_second >= 1000) {
+    last_second = millis();
+    previous = recent;
+    recent = Recent();
   }
 }
 
 bool hip_motor_holding() {
-  return holding && closed_loop();
+  return holding;
+}
+
+void hip_motor_status(RobotStatus &status) {
+  status.hips_ok = holding;
+  status.hip_voltage = supply_voltage;
+  status.hip_current = max(odrv0_user_data.current, odrv1_user_data.current);
+  status.hip_fault = fault;
 }

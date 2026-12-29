@@ -25,6 +25,8 @@ Two PID controllers are cascaded:
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
 
+The wheel control runs alone on core 1 of the ESP32, because it must never wait. The balance loops, the hip motors and the phone run on core 0.
+
 The pitch comes from a complementary filter: 98% gyroscope, which is smooth but drifts, and 2% accelerometer, which is noisy but does not drift. The gyroscope offset is measured at startup.
 
 ## Hardware
@@ -106,7 +108,7 @@ First, copy `Firmware/Main/wifi_config.h.example` to `wifi_config.h` in the same
 > **Safety:** hold the robot on a stand with the wheels off the ground for the first run, and keep a way to cut the motor power. `SUPPLY_VOLTAGE` in `wheel_motor.cpp` and in the wheel tests must match the power supply: with a higher real voltage, the motors get more than the limits set in the code.
 
 1. Power the motors, then the ESP32 (5 V over USB). The wheels move slightly while the motors align. A computer is only needed to use the serial commands, at 115200 baud.
-2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if the hips do not answer.
+2. Keep the robot still while the gyroscope calibrates. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Reinit** on the phone to initialize everything again without restarting.
 3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. The angle gains already have working values. To change them:
 
    | Command | Sets |

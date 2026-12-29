@@ -11,12 +11,17 @@ struct IMUData {
 
 // Shown on the phone
 struct RobotStatus {
-  bool wheel1_ok, wheel2_ok, hips_ok;
-  float pitch;         // [deg]
-  float wheel_speed;   // average of the two wheels [rad/s]
-  float command;       // speed asked by the balance loops [rad/s]
+  bool initializing;
+  bool wheel1_ok, wheel2_ok, imu_ok, hips_ok;
+  float pitch;             // [deg]
+  float wheel_speed;       // average of the two wheels [rad/s]
+  float command;           // speed asked by the balance loops [rad/s]
+  uint32_t foc_rate;       // passes of the wheel control loop per second
+  float hip_voltage;       // supply voltage measured by the hips [V]
+  float hip_current;       // highest motor current of the two hips [A]
+  const char *hip_fault;   // why the hips stopped holding, empty if they did not
 
-  bool ready() const { return wheel1_ok && wheel2_ok && hips_ok; }
+  bool ready() const { return !initializing && wheel1_ok && wheel2_ok && imu_ok && hips_ok; }
 };
 
 struct ControllerState {
