@@ -2,8 +2,9 @@
 #include <Preferences.h>
 #include "settings.h"
 
-const uint32_t VERSION = 3;              // change it when the structure changes: old values are ignored
+const uint32_t VERSION = 4;              // change it when the structure changes: old values are ignored
 const float MAX_SPEED_LIMIT = 1.7f;      // half of the limit of the angle loop [km/h]
+const float MIN_LEG_SPEED = 10, MAX_LEG_SPEED = 150;   // [%/s]
 const uint32_t SAVE_DELAY = 1000;        // after the last change [ms]
 
 struct Settings {
@@ -12,9 +13,10 @@ struct Settings {
   float max_speed = 1;
   bool custom[ZERO_COUNT] = {};
   Gains at[ZERO_COUNT] = {};
+  float leg_speed = 45;
 };
 
-// What the older versions saved: the same, with fewer gains
+// What the older versions saved: the same, with fewer gains, and without the speed of the legs
 template <int COUNT>
 struct OldSettings {
   uint32_t version;
@@ -44,7 +46,8 @@ static bool valid(Settings &read) {
   read.base.HS = min(read.base.HS, MAX_STIFFNESS);   // saved before this limit existed
   for (Gains &gains : read.at)
     gains.HS = min(gains.HS, MAX_STIFFNESS);
-  if (read.version != VERSION || !(read.max_speed >= 0 && read.max_speed <= MAX_SPEED_LIMIT))
+  if (read.version != VERSION || !(read.max_speed >= 0 && read.max_speed <= MAX_SPEED_LIMIT) ||
+      !(read.leg_speed >= MIN_LEG_SPEED && read.leg_speed <= MAX_LEG_SPEED))
     return false;
   for (int i = -1; i < ZERO_COUNT; i++) {
     if (i >= 0 && !read.custom[i])
@@ -85,6 +88,7 @@ void settings_load() {
     settings = read;
   load_old<6>(memory, 1);
   load_old<7>(memory, 2);
+  load_old<9>(memory, 3);
   memory.end();
 }
 
@@ -115,6 +119,11 @@ static void set_number(float &number, const char *text, float minimum, float max
 bool settings_command(const char *command) {
   if (strncmp(command, "KM", 2) == 0 && command[2]) {
     set_number(settings.max_speed, command + 2, 0, MAX_SPEED_LIMIT);
+    return true;
+  }
+
+  if (strncmp(command, "LS", 2) == 0 && command[2]) {
+    set_number(settings.leg_speed, command + 2, MIN_LEG_SPEED, MAX_LEG_SPEED);
     return true;
   }
 
@@ -165,4 +174,8 @@ const Gains *settings_custom(int index) {
 
 float settings_max_speed() {
   return settings.max_speed;
+}
+
+float settings_leg_speed() {
+  return settings.leg_speed;
 }

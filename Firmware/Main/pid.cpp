@@ -192,6 +192,10 @@ bool balance_height_allowed(int direction) {
     return false;
   if (!running)
     return true;
+  if (zero_angle_known(leg_height)) {
+    last_height_change = millis();
+    return true;    // the balance angle follows the height by itself
+  }
   if (desired_velocity != 0)
     return false;   // driving: the lean is on purpose, so the balance angle cannot be learned
   last_height_change = millis();
@@ -242,7 +246,7 @@ float balance_update(
     float joystick_velocity,
     float height
 ) {
-  leg_height += 0.05 * (height - leg_height);   // 0.2 s
+  leg_height += 0.15 * (height - leg_height);   // 0.07 s
   apply_gains();
 
   bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;

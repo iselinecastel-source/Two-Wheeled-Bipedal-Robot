@@ -34,8 +34,8 @@ void balance_forget_angle();
 // Progress of the balance angle calibration (command ZERO) [%], -1 = not running
 int balance_zero_progress();
 
-// False while the robot has not caught up with the last change of height, or when its balance angle
-// is too far to go higher. The legs wait, so that the balance angle can follow them.
+// Always true at the calibrated heights. Elsewhere, false while the robot has not caught up with the last change
+// of height, or when its balance angle is too far to go higher: the legs wait for it.
 bool balance_height_allowed(int direction);
 
 // False after STOP, or while all the angle gains are 0

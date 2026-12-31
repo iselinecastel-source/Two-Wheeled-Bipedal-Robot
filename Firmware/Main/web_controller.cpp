@@ -317,9 +317,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const GAIN_GROUPS = {
     'Angle, max km/h': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
     'Speed, hip stiffness': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 },
-    'Side level': { RI:0.25, RD:0.01 }
+    'Side level, leg speed in %/s': { RI:0.25, RD:0.01, LS:5 }
   };
-  const GAIN_LABELS = { HS:'HIP', KM:'MAX' };
+  const GAIN_LABELS = { HS:'HIP', KM:'MAX', LS:'LEG' };
   const HEIGHTS = [0, 25, 50, 75, 100];
   const gainValues = {}, gainRows = {}, gainGroups = [];
   let sideGains = false;   // the side level gains are on their own page: no room for all of them
@@ -424,7 +424,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       const unknown = name === 'HS' && gains && gains.stiffness === null;   // the motors keep their own PID
       gainValues[name].textContent = !gains ? '-' : unknown ? '?' : +(shown[name] ?? 0).toFixed(2);
     }
-    gainRows.KM.style.display = gainHeight === null ? '' : 'none';   // same speed at every height
+    gainRows.KM.style.display = gainRows.LS.style.display = gainHeight === null ? '' : 'none';   // same speeds at every height
     gainsPanel.querySelectorAll('button').forEach(b => b.disabled = !gains);
     gainsTitle.querySelector('span').textContent = gainHeight === null ? 'Base gains, for every height' + (gains && gains.unsaved ? ' (saved at the next STOP)' : '')
       : `Gains at ${HEIGHTS[gainHeight]} %: ` + (own ? 'custom' : 'base, change a value to customize');
@@ -592,7 +592,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   bindButton(document.getElementById('btnCircle'), 'circle');
   bindButton(document.getElementById('btnCross'), 'cross');
   bindButton(document.getElementById('btnSquare'), 'square');
-  bindButton(document.getElementById('dpadUp'), 'dpadUp');
+  bindButton(document.getElementById('dpadUp'), 'dpadUp');   // held: moves continuously
+  document.getElementById('dpadUp').addEventListener('pointerdown', () => sendCommand('UP'));   // tap: 1 %
+  document.getElementById('dpadDown').addEventListener('pointerdown', () => sendCommand('DOWN'));
   bindButton(document.getElementById('dpadDown'), 'dpadDown');
   bindButton(document.getElementById('dpadLeft'), 'dpadLeft');
   bindButton(document.getElementById('dpadRight'), 'dpadRight');
@@ -732,6 +734,7 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
   JsonDocument doc;
   add_gains(doc["base"].to<JsonObject>(), settings_base());
   doc["base"]["KM"] = gains.max_speed;
+  doc["base"]["LS"] = settings_leg_speed();
   JsonArray custom = doc["custom"].to<JsonArray>();
   for (int i = 0; i < ZERO_COUNT; i++) {
     if (settings_custom(i))

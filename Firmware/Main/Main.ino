@@ -23,6 +23,7 @@
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
 const float WHEEL_RADIUS = 0.0475f;         // [m]
 const float MIN_HEIGHT_FOR_LEVEL = 10;      // lower, the legs rest on their stops [%]
+const uint32_t HOLD_TIME = 300;             // an arrow pressed longer than this is held [ms]
 const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
 RobotStatus status = {};
@@ -116,6 +117,7 @@ void send_info() {
   g["RI"] = settings_base().RI;
   g["RD"] = settings_base().RD;
   g["KM"] = gains.max_speed;
+  g["LS"] = settings_leg_speed();
 
 #define LOG_NAME(name) #name ","
   doc["fast_columns"] = FAST_FIELDS(LOG_NAME);
@@ -211,29 +213,27 @@ void log_measurements(int32_t late_us) {
   }
 }
 
-int wanted_height = -1;   // [%], asked by the calibration page, -1 = none
-
-// Arrows of the phone, while they are pressed, or a height asked by the calibration page
+// Arrows of the phone: a tap moves the legs by 1 % (commands UP and DOWN), holding one moves them continuously
 void change_height() {
+  static uint32_t released = 0;   // millis()
   // Above the maximum: only with the wheels stopped, to choose a new maximum
   bool beyond_max = controller.raiseBeyondMax && !balance_gains().running;
   int direction = (controller.dpadUp || beyond_max) - controller.dpadDown;
-  bool phone_lost = controller.lastUpdate == 0 || (long)(millis() - controller.lastUpdate) > 500;
-  if (direction != 0 || phone_lost || hip_motor_blocked() || !hip_motor_holding())
-    wanted_height = -1;
+  if (direction == 0)
+    released = millis();
+  if (millis() - released < HOLD_TIME)
+    direction = 0;
 
-  if (wanted_height >= 0) {
-    float difference = wanted_height - hip_motor_target_height();
-    if (fabsf(difference) < 0.3f)
-      wanted_height = -1;
-    else
-      direction = difference > 0 ? 1 : -1;
-  }
+  bool phone_lost = controller.lastUpdate == 0 || (long)(millis() - controller.lastUpdate) > 500;
+  if (phone_lost)
+    hip_motor_stop();
 
   // The robot is not ready to move: the legs wait, but this is not a blocked leg
-  bool allowed = balance_height_allowed(direction);
-  status.legs_waiting = direction != 0 && !allowed;
-  hip_motor_change_height(allowed ? direction : 0, beyond_max);
+  int moving = direction != 0 ? direction : hip_motor_direction();
+  bool allowed = balance_height_allowed(moving);
+  status.legs_waiting = moving != 0 && !allowed;
+  hip_motor_set_speed(settings_leg_speed());
+  hip_motor_change_height(direction, allowed, beyond_max);
 }
 
 // Why the ESP32 started: an unexpected restart looks like a normal one from outside
@@ -279,6 +279,10 @@ void control_task(void *) {
     // Phone: START, STOP, INIT and gain changes
     char command[COMMAND_SIZE];
     while (web_controller_command(command)) {
+      if (strcmp(command, "UP") == 0 || strcmp(command, "DOWN") == 0) {
+        hip_motor_step(command[0] == 'U' ? 1 : -1);
+        continue;
+      }
       log_event(command);
       if (strcmp(command, "INIT") == 0) {
         // First press: free the legs, to change their height. Second press: lock them and initialize.
@@ -296,10 +300,10 @@ void control_task(void *) {
         if (!balance_gains().running && hip_motor_set_max_height())
           zero_angle_clear();
       } else if (command[0] == 'H' && command[1] != 'S') {
-        wanted_height = constrain(atoi(command + 1), 0, 100);
+        hip_motor_go_to(atoi(command + 1));
       } else {
         if (strcmp(command, "STOP") == 0)
-          wanted_height = -1;
+          hip_motor_stop();
         balance_command(command);
       }
       changed = true;

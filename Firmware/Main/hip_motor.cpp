@@ -175,15 +175,20 @@ const float TRAVEL_LIMIT = 1.0f;    // the motors never go further to set the ma
 const float HAND_LIMIT = 2.0f;      // maximum height set by hand [motor turns], 90 deg
 const float END_MARGIN = 0.045f;    // kept before the end of travel found by hand [motor turns], 2 deg
 static float max_travel = 0.5f;     // 100 % of the height, set from the phone and saved [motor turns], 22.5 deg
-const float TRAVEL_SPEED = 0.1f;    // [motor turns/s], 4.5 deg/s of the leg
-const float MAX_LAG = 0.06f;        // the target waits for a leg that is this far behind [motor turns]
+const float ACCELERATION = 2;       // of the target [motor turns/s2]
+const float SLOW_SPEED = 0.1f;      // above the maximum height, only used to set it [motor turns/s]
+const float MAX_LAG = 0.35f;        // the target waits for a leg that is this far behind [motor turns]
 const uint32_t BLOCKED_TIME = 2000;   // [ms]
 const float MAX_CURRENT = 12;       // the rated current is 10.5 A [A]
 const float BACK_OFF = 0.04f;       // when a leg is blocked [motor turns]
 static float travel = 0;            // from the start position, average of the two legs [motor turns]
 static float difference = 0;        // leg 1 minus leg 2, to keep the body level [motor turns]
 static float leg_target[2] = {};    // from the start position [motor turns]
+static float goal = 0;              // where the travel goes [motor turns]
+static float speed = 0;             // of the travel [motor turns/s]
+static float max_speed = 0.35f;     // chosen on the phone [motor turns/s]
 static int blocked = 0;             // direction in which a leg was blocked, 0 = none
+static uint32_t blocked_since = 0;  // millis()
 
 // Gains of the PID inside the hip motors, found from the logs. Stiffness 1 = these gains.
 const float POSITION_GAIN = 20;     // [turns/s per turn]
@@ -411,7 +416,7 @@ bool hip_motor_init() {
   }
   hold_position0 = start_position0 = odrv0_user_data.last_feedback.Pos_Estimate;
   hold_position1 = start_position1 = odrv1_user_data.last_feedback.Pos_Estimate;
-  travel = difference = 0;
+  travel = difference = goal = speed = 0;
   leg_target[0] = leg_target[1] = 0;
   send_gains();
   holding = true;
@@ -450,46 +455,92 @@ static void update_leg_targets() {
   leg_target[1] = difference > 0 ? shorter : shorter + gap;
 }
 
-void hip_motor_change_height(int direction, bool beyond_max) {
-  float travel_before = travel;
+void hip_motor_set_speed(float percent_per_second) {
+  max_speed = percent_per_second / 100 * max_travel;
+}
+
+void hip_motor_go_to(float percent) {
+  goal = constrain(percent, 0.0f, 100.0f) / 100 * max_travel;
+  blocked = 0;
+}
+
+void hip_motor_step(int percent) {
+  hip_motor_go_to(roundf(100 * goal / max_travel) + percent);
+}
+
+void hip_motor_stop() {
+  goal = travel + speed * fabsf(speed) / (2 * ACCELERATION);   // the distance needed to slow down
+}
+
+int hip_motor_direction() {
+  return goal > travel ? 1 : goal < travel ? -1 : 0;
+}
+
+void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
   static uint32_t last_progress = 0;   // millis()
   static int last_direction = 1;
   static int strong_count = 0;
+  static bool held = false;
   if (!holding) {
     blocked = 0;
+    held = false;
     return;
   }
-  if (direction == 0 || direction != blocked)
-    blocked = 0;
-  if (direction == 0)
-    last_progress = millis();
-  else
-    last_direction = direction;
 
+  // After a blocked leg, an arrow must be released before it works again in the same direction
+  if (direction == -blocked || (direction != blocked && millis() - blocked_since > 2000))
+    blocked = 0;
+  bool hold = direction != 0 && direction != blocked;
+  float highest = max(beyond_max ? TRAVEL_LIMIT : max_travel, travel);
+  if (hold)
+    goal = direction > 0 ? highest : 0;
+  else if (held)
+    hip_motor_stop();
+  held = hold;
+  goal = constrain(goal, 0.0f, highest);
+
+  int moving = hip_motor_direction();
+  if (moving != 0)
+    last_direction = moving;
   float behind0 = (leg_target[0] - travel_of_leg(0)) * last_direction;
   float behind1 = (leg_target[1] - travel_of_leg(1)) * last_direction;
   float behind = max(behind0, behind1);
+  if (moving == 0 || !allowed || behind < MAX_LAG)
+    last_progress = millis();
 
-  // Too much force for 0.1 s without reaching the target, also after the arrow is released
+  // Too much force for 0.1 s without reaching the target, also after the movement
   bool strong = max(fabsf(odrv0_user_data.current), fabsf(odrv1_user_data.current)) > MAX_CURRENT;
   strong_count = strong && behind > MAX_LAG / 4 ? strong_count + 1 : 0;
 
-  if (strong_count > 10 || (direction != 0 && behind > MAX_LAG && millis() - last_progress > BLOCKED_TIME)) {
+  if (strong_count > 10 || millis() - last_progress > BLOCKED_TIME) {
     // Both legs go back a little further than the blocked one, so that its PID releases the force
     int leg = behind0 > behind1 ? 0 : 1;
-    travel += travel_of_leg(leg) - leg_target[leg] - last_direction * BACK_OFF;
-    blocked = direction;
+    travel = constrain(travel + travel_of_leg(leg) - leg_target[leg] - last_direction * BACK_OFF, 0.0f, highest);
+    goal = travel;
+    speed = 0;
+    blocked = last_direction;
+    blocked_since = last_progress = millis();
     strong_count = 0;
     log_event("A leg is blocked");
-  } else if (direction != 0 && blocked == 0 && behind < MAX_LAG) {
-    // When a leg is late, the target waits: the PID of the motor needs time to build its force
-    last_movement = millis();
-    travel += direction * TRAVEL_SPEED * 0.01f;       // called every 0.01 s
-    last_progress = millis();
+  } else {
+    // Speeds up, then slows down before the goal. When a leg is late, the target waits: the PID of the motor
+    // needs time to build its force. Below about 0.2 turns/s, the legs stick and jump, one after the other,
+    // and the robot sways.
+    float distance = goal - travel;
+    float fastest = min(travel > max_travel || beyond_max ? SLOW_SPEED : max_speed, sqrtf(2 * ACCELERATION * fabsf(distance)));
+    float wanted = allowed && behind < MAX_LAG ? copysignf(fastest, distance) : 0;
+    const float STEP = ACCELERATION * 0.01f;       // called every 0.01 s
+    speed += constrain(wanted - speed, -STEP, STEP);
+    travel += speed * 0.01f;
+    if (fabsf(goal - travel) < 0.0005f && fabsf(speed) < 2 * STEP) {
+      travel = goal;
+      speed = 0;
+    }
+    travel = constrain(travel, 0.0f, highest);
+    if (speed != 0)
+      last_movement = millis();
   }
 
-  // Above the maximum (it can only happen while setting it), the legs may stay there or go down
-  travel = constrain(travel, 0.0f, max(beyond_max ? TRAVEL_LIMIT : max_travel, travel_before));
   update_leg_targets();
   hold_position0 = start_position0 + HIP_UP_0 * leg_target[0];
   hold_position1 = start_position1 + HIP_UP_1 * leg_target[1];
@@ -547,10 +598,6 @@ float hip_motor_load() {
 
 bool hip_motor_moving() {
   return millis() - last_movement < 1000;
-}
-
-bool hip_motor_blocked() {
-  return blocked != 0;
 }
 
 void hip_motor_set_stiffness(float wanted) {
