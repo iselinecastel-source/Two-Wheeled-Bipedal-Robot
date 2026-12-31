@@ -76,8 +76,7 @@ void balance() {
     imu.pitch_rate,
     status.wheel_speed,
     joystick_speed(),
-    status.height,
-    hip_motor_load()
+    status.height
   );
 
   // Right stick to the right: the left wheel goes faster, the right wheel slower.
@@ -179,7 +178,6 @@ void log_measurements(int32_t late_us) {
   fast.gain_vi = gains.Ki_velocity;
   fast.gain_vd = gains.Kd_velocity;
   fast.running = balance_active();
-  fast.lifted = balance_lifted();
   fast.hip_load_a = hip_motor_load();
   fast.ready = status.ready();
   fast.control_late_us = late_us;

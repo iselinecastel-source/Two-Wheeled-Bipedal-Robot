@@ -10,7 +10,7 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
 2. Keep the robot still while the gyroscope calibrates, best on the ground. If it moves, the calibration starts again, up to 5 times, then the phone shows that the IMU is not ready. The hips then lock the legs **where they are**, so put them in position first. `START` is refused if a part is not ready: fix it, then press **Re-init** on the phone to initialize everything again without restarting.
 
    **To place the legs by hand:** press `STOP`, **hold the robot**, then press **Re-init**. The legs become free. Move them, then press **Lock**: they lock there and the robot initializes again. Lock them at their lowest position, because it becomes the 0 % height.
-3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. When the robot is lifted, the wheels stop by themselves: the hips no longer carry its weight, or its lean stays wrong for 0.5 s. They start again once it is back on the ground and upright. After 30 s in the air, it needs a new `START`. The angle gains already have working values. To change them:
+3. Hold the robot upright and send `START`. The motors are off until then, and `STOP` turns them off again. **Press `STOP` before you lift the robot:** in the air, the wheels keep trying to balance it and speed up. The angle gains already have working values. To change them:
 
    | Command | Sets |
    |---|---|
@@ -50,7 +50,7 @@ When one wheel is higher than the other, one leg gets longer and the other short
 1. Put the robot **on a flat floor**, raise the legs to 50 % and press **Set zero here**. The robot puts both legs at the same length, and also remembers the side tilt that it measures there. Until then, this function stays off.
 2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. Both at 0 turn the function off.
 
-It can correct about 14° of side tilt, and it is off when the wheels are off, in the air, and below 10 % of the height, where the legs rest on their stops. At the highest position, no leg can get longer, so the other one gets shorter and the robot goes down a little.
+It can correct about 14° of side tilt, and it is off when the wheels are off, and below 10 % of the height, where the legs rest on their stops. At the highest position, no leg can get longer, so the other one gets shorter and the robot goes down a little.
 
 ### Gains for each height
 

@@ -12,7 +12,7 @@ A self-balancing robot with two wheels and articulated legs, designed and built 
 |:---:|:---:|:---:|
 | ![Height change](Media/height_change.gif) | ![Push from the front and back](Media/push.gif) | ![Push from the side](Media/push_side.gif) |
 
-| Balances again after being lifted | And sometimes, it wobbles and falls |
+| Balances again after being lifted (older version) | And sometimes, it wobbles and falls |
 |:---:|:---:|
 | ![Lift](Media/lift.gif) | ![Wobble and fall](Media/fall.gif) |
 
@@ -22,7 +22,7 @@ A self-balancing robot with two wheels and articulated legs, designed and built 
 
 - **Balance** on two wheels, standing still, driving and turning
 - **Height change** from the phone while balancing, with a balance angle calibrated at 5 heights
-- **Recovery** after a push, or after being lifted and put back on the ground
+- **Recovery** after a push
 - **Phone controller** over the robot's own Wi-Fi: joysticks, live tuning and calibration, with no app to install
 - **Measurements**: 100 lines per second to a computer, with a page of graphs for each test, and a memory of what happened before a failure
 
@@ -201,6 +201,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - **It can still wobble from side to side and fall**, as in the last GIF above. A loop that keeps the body level was just added, but it still has to be tuned on the robot.
 - **The hip motors vibrate at about 60 Hz** when they are made more than twice as stiff as their own settings, so the firmware limits the stiffness.
 - **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
+- **It does not know when it is lifted.** The wheels speed up in the air, so press `STOP` first. An earlier version stopped them by itself, but it also stopped them on obstacles.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
 - **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
 
@@ -208,7 +209,6 @@ Run these one at a time before the full firmware, to check each part on its own.
 
 - [x] Balance, drive and turn
 - [x] Change the height while balancing
-- [x] Recover after being lifted
 - [ ] Run on batteries
 - [ ] Keep the body level from side to side, by moving each leg on its own (written, to be tested on the robot)
 - [ ] LQR controller, compared with the current PID

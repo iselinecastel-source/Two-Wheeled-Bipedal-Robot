@@ -48,12 +48,6 @@ double leg_height = 0;   // [%], filtered
 
 const double MAX_CORRECTION = 1.5;   // [deg]
 
-// In the air, the wheels cannot correct the lean: the loops would only accumulate a wrong correction
-static bool lifted = false;
-const float MIN_HEIGHT_FOR_LOAD = 15;    // lower, the legs rest on their stops and the hips carry nothing [%]
-const float LOAD_IN_AIR = 1.5f;          // measured: about 0 in the air, at least 2.7 on the ground [A]
-const float LOAD_ON_GROUND = 2.2f;       // [A]
-
 // D term of the velocity loop: the wheel acceleration, filtered. Measured: when the lean target changes by 1 deg,
 // the wheels first jump by about 2 rad/s to make the robot lean. With a faster filter (0.05 s), the D term
 // reacts to its own jump, and in simulation the robot shakes.
@@ -212,69 +206,7 @@ BalanceTerms balance_terms() {
 }
 
 bool balance_active() {
-  return running && !lifted && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
-}
-
-bool balance_lifted() {
-  return lifted;
-}
-
-// Called every 0.01 s. lean: pitch from the balance angle [deg]
-static void update_lifted(float lean, float lean_rate, float height, float hip_load) {
-  static int count = 0;
-  static double good_correction = 0, next_good_correction = 0;   // learned 1 to 2 s ago
-  static int since_good = 0;
-  static int air_time = 0;
-
-  if (!running) {
-    lifted = false;
-    count = since_good = 0;
-    good_correction = next_good_correction = learned_correction;
-    return;
-  }
-  bool load_known = height > MIN_HEIGHT_FOR_LOAD;
-
-  if (!lifted) {
-    if (++since_good >= 100) {
-      since_good = 0;
-      good_correction = next_good_correction;
-      next_good_correction = learned_correction;
-    }
-    // Second sign, at every height: the lean stays wrong. On the ground, it is corrected in less than 0.2 s.
-    static int wrong_count = 0;
-    static float last_error = 0;
-    float error = lean - lean_target;
-    bool wrong = fabsf(error) > 1.5f && error * last_error > 0;
-    last_error = error;
-    wrong_count = wrong ? wrong_count + 1 : 0;
-    count = load_known && hip_load < LOAD_IN_AIR ? count + 1 : 0;
-    if (count < 5 && wrong_count < 50)
-      return;
-
-    lifted = true;
-    count = wrong_count = air_time = 0;
-    learned_correction = next_good_correction = good_correction;
-    zero_samples = -1;
-    reset_pid(anglePID, angle_output);
-    reset_pid(velocityPID, desired_pitch);
-    log_event("In the air: wheels off");
-    return;
-  }
-
-  // Back on the ground: upright, and carried by the legs, or steady when they cannot tell
-  bool ready = load_known ? hip_load > LOAD_ON_GROUND && fabsf(lean) < 5
-                          : fabsf(lean) < 2.5f && fabsf(lean_rate) < 10;
-  count = ready ? count + 1 : 0;
-  if (count >= (load_known ? 10 : 50)) {
-    lifted = false;
-    count = since_good = 0;
-    reset_pid(anglePID, angle_output);
-    reset_pid(velocityPID, desired_pitch);
-    log_event("On the ground: wheels on");
-  } else if (++air_time > 3000) {
-    running = false;   // 30 s: the wheels must not start by themselves much later
-    log_event("STOP by the robot: 30 s in the air");
-  }
+  return running && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
 }
 
 int balance_zero_progress() {
@@ -308,21 +240,17 @@ float balance_update(
     float robot_pitch_rate,
     float wheel_velocity,
     float joystick_velocity,
-    float height,
-    float hip_load
+    float height
 ) {
   leg_height += 0.05 * (height - leg_height);   // 0.2 s
   apply_gains();
-  update_lifted(robot_pitch - balance_angle, robot_pitch_rate, height, hip_load);
-  if (lifted)
-    joystick_velocity = 0;
 
   bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;
   bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < (height_changed ? 3 : 1);
   bool known = zero_angle_known(leg_height);
   if (known)
     learned_correction *= 0.98;   // disappears in about 1 s, without a jump
-  else if (running && !lifted && standing_still)
+  else if (running && standing_still)
     learned_correction += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
   // Between calibrated heights, the correction only has to be small. A hand holding the robot must not teach it more.
   if (zero_angle_calibrated())
@@ -338,13 +266,6 @@ float balance_update(
 
   double acceleration = (wheel_velocity - filtered_velocity) / (ACCELERATION_FILTER + 0.01);   // [rad/s2]
   filtered_velocity += acceleration * 0.01;   // called every 0.01 s
-
-  if (lifted) {
-    lean_target = 0;
-    terms = BalanceTerms();
-    terms.balance_angle = terms.lean_target = balance_angle;
-    return 0;
-  }
 
   // Called at 100 Hz. Each PID skips the calls that come before its own sample time.
   if (velocityPID.Compute()) {

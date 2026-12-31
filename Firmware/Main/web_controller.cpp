@@ -447,7 +447,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     if (gains) {
       statusEl.textContent = gains.initializing ? 'Initializing, keep still' :
         gains.released ? 'Legs free: set the height, then lock' :
-        gains.lifted ? 'In the air: put it down upright' :
         problems.length ? 'Not ready: ' + problems.join(', ') + ' (Re-init to try again)' : 'Connected';
       statusEl.className = problems.length ? 'disconnected' : 'connected';
       const show = value => value === null ? '?' : value.toFixed(1);   // null: the sensor gives no valid number
@@ -741,7 +740,6 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
       custom.add(nullptr);
   }
   doc["running"] = gains.running;
-  doc["lifted"] = balance_lifted();
   doc["initializing"] = status.initializing;
   doc["wheel1"] = status.wheel1_ok;
   doc["wheel2"] = status.wheel2_ok;
