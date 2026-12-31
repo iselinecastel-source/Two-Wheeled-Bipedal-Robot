@@ -460,6 +460,18 @@ static void update_leg_targets() {
   leg_target[1] = difference > 0 ? shorter : shorter + gap;
 }
 
+// Position sent to a motor, from the start position [motor turns]. The PID of the motor needs a large error to make
+// the force that frees a stuck leg, and the other leg goes up alone in the meantime. So while the height changes,
+// the position sent is further than the target, by as much as the leg is late.
+static float position_to_send(int leg) {
+  const float MAX_EXTRA = 0.3f;   // [motor turns]
+  const float STEP = 0.02f;       // every 0.01 s [motor turns]
+  static float extra[2] = {};
+  float wanted = speed != 0 ? constrain(leg_target[leg] - travel_of_leg(leg), -MAX_EXTRA, MAX_EXTRA) : 0;
+  extra[leg] += constrain(wanted - extra[leg], -STEP, STEP);
+  return leg_target[leg] + extra[leg];
+}
+
 void hip_motor_set_speed(float percent_per_second) {
   max_speed = percent_per_second / 100 * max_travel;
 }
@@ -547,8 +559,8 @@ void hip_motor_change_height(int direction, bool beyond_max) {
   }
 
   update_leg_targets();
-  hold_position0 = start_position0 + HIP_UP_0 * leg_target[0];
-  hold_position1 = start_position1 + HIP_UP_1 * leg_target[1];
+  hold_position0 = start_position0 + HIP_UP_0 * position_to_send(0);
+  hold_position1 = start_position1 + HIP_UP_1 * position_to_send(1);
 }
 
 bool hip_motor_set_max_height() {
