@@ -55,7 +55,7 @@ static void update_calibration(float roll, int zero_progress) {
   last_progress = zero_progress;
 }
 
-float level_update(float roll, float roll_rate, float RI, float RD, bool on, int zero_progress) {
+float level_update(float roll, float roll_rate, float RP, float RI, float RD, bool on, int zero_progress) {
   static float integral = 0;          // [deg]
   static float difference = 0;        // [motor turns]
   const float LIMIT = MAX_DIFFERENCE * ROLL_PER_TURN;
@@ -64,9 +64,9 @@ float level_update(float roll, float roll_rate, float RI, float RD, bool on, int
 
   float correction = 0;               // [deg]
   float error = roll - level_roll;    // NAN if not calibrated
-  if (on && zero_progress < 0 && fabsf(error) < MAX_ROLL && (RI > 0 || RD > 0)) {
+  if (on && zero_progress < 0 && fabsf(error) < MAX_ROLL && (RP > 0 || RI > 0 || RD > 0)) {
     integral = constrain(integral + RI * error * 0.01f, -LIMIT, LIMIT);
-    correction = constrain(integral + RD * roll_rate, -LIMIT, LIMIT);
+    correction = constrain(RP * error + integral + RD * roll_rate, -LIMIT, LIMIT);
   } else {
     integral = 0;
   }

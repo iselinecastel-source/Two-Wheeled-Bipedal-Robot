@@ -2,21 +2,21 @@
 #include <Preferences.h>
 #include "settings.h"
 
-const uint32_t VERSION = 4;              // change it when the structure changes: old values are ignored
+const uint32_t VERSION = 5;              // change it when the structure changes: old values are ignored
 const float MAX_SPEED_LIMIT = 1.7f;      // half of the limit of the angle loop [km/h]
 const float MIN_LEG_SPEED = 10, MAX_LEG_SPEED = 150;   // [%/s]
 const uint32_t SAVE_DELAY = 1000;        // after the last change [ms]
 
 struct Settings {
   uint32_t version = VERSION;
-  Gains base = {4.5f, 16, 0.2f, 0.4f, 0.02f, 1.5f, 0.03f, 0.5f, 0.03f};   // tuned on the robot. RI, RD: from a simulation
+  Gains base = {4.5f, 16, 0.2f, 0.4f, 0.02f, 1.5f, 0.03f, 0.5f, 0.03f, 0};   // tuned on the robot. RI, RD: from a simulation
   float max_speed = 1;
   bool custom[ZERO_COUNT] = {};
   Gains at[ZERO_COUNT] = {};
   float leg_speed = 70;
 };
 
-// What the older versions saved: the same, with fewer gains, and without the speed of the legs
+// What the older versions saved: the same, with fewer gains
 template <int COUNT>
 struct OldSettings {
   uint32_t version;
@@ -24,19 +24,20 @@ struct OldSettings {
   float max_speed;
   bool custom[ZERO_COUNT];
   float at[ZERO_COUNT][COUNT];
+  float leg_speed;                      // since version 4
 };
 
 static Settings settings;
 static bool unsaved = false;
 static uint32_t last_change = 0;         // millis()
 
-static const char *const NAMES[GAIN_COUNT] = {"AP", "AI", "AD", "VP", "VI", "HS", "VD", "RI", "RD"};
-static const float MINIMUMS[GAIN_COUNT] = {0, 0, 0, 0, 0, 1, 0, 0, 0};
+static const char *const NAMES[GAIN_COUNT] = {"AP", "AI", "AD", "VP", "VI", "HS", "VD", "RI", "RD", "RP"};
+static const float MINIMUMS[GAIN_COUNT] = {0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
 // Hip stiffness: measured on the robot, the hip motors are calm at 2, start to vibrate at 2.5 (60 Hz), and
 // at 3.5 the vibration grows until the gyroscope makes the wheels shake too
 const float MAX_STIFFNESS = 2;
-// VD, RI, RD: in simulation, the robot starts to shake above these limits
-static const float MAXIMUMS[GAIN_COUNT] = {30, 60, 1, 3, 3, MAX_STIFFNESS, 0.05f, 1.5f, 0.1f};
+// VD, RI, RD: in simulation, the robot starts to shake above these limits. RP: already from about 0.2
+static const float MAXIMUMS[GAIN_COUNT] = {30, 60, 1, 3, 3, MAX_STIFFNESS, 0.05f, 1.5f, 0.1f, 1};
 
 static float *numbers(Gains &gains) {
   return reinterpret_cast<float *>(&gains);
@@ -64,10 +65,13 @@ static bool valid(Settings &read) {
 template <int COUNT>
 static void load_old(Preferences &memory, uint32_t version) {
   OldSettings<COUNT> old;
-  if (memory.getBytesLength("settings") != sizeof(old) ||
-      memory.getBytes("settings", &old, sizeof(old)) != sizeof(old) || old.version != version)
+  size_t size = version < 4 ? offsetof(OldSettings<COUNT>, leg_speed) : sizeof(old);
+  if (memory.getBytesLength("settings") != size ||
+      memory.getBytes("settings", &old, size) != size || old.version != version)
     return;
   Settings read;
+  if (version >= 4)
+    read.leg_speed = old.leg_speed;
   memcpy(numbers(read.base), old.base, sizeof(old.base));
   read.max_speed = old.max_speed;
   for (int i = 0; i < ZERO_COUNT; i++) {
@@ -89,6 +93,7 @@ void settings_load() {
   load_old<6>(memory, 1);
   load_old<7>(memory, 2);
   load_old<9>(memory, 3);
+  load_old<9>(memory, 4);
   memory.end();
 }
 

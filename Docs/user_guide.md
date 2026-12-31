@@ -16,7 +16,7 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
    |---|---|
    | `AP`, `AI`, `AD` + value | Kp, Ki, Kd of the angle loop |
    | `VP`, `VI`, `VD` + value | Kp, Ki, Kd of the velocity loop |
-   | `RI`, `RD` + value | Ki, Kd of the side level |
+   | `RP`, `RI`, `RD` + value | Kp, Ki, Kd of the side level |
    | `HS` + value | Stiffness of the hips, from 1 (the PID saved in their motors) to 2 |
    | `KM` + value | Speed at full stick, 1.7 km/h at most |
    | `LS` + value | Speed of the legs, 10 to 150 % of the height per second |
@@ -49,7 +49,7 @@ The heights are measured from the position where the legs were locked, so always
 When one wheel is higher than the other, one leg gets longer and the other shorter, so that the body stays level.
 
 1. Put the robot **on a flat floor**, raise the legs to 50 % and press **Set zero here**. The robot puts both legs at the same length, and also remembers the side tilt that it measures there. Until then, this function stays off.
-2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. Both at 0 turn the function off.
+2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. **RP** makes the first reaction stronger, but it is 0 by default because it made the robot sway in simulation. All three at 0 turn the function off.
 
 It can correct about 14° of side tilt, and it is off when the wheels are off, and below 10 % of the height, where the legs rest on their stops. At the highest position, no leg can get longer, so the other one gets shorter and the robot goes down a little.
 

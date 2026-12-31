@@ -2,8 +2,8 @@
 
 // Keeps the body level from side to side: one leg gets longer and the other shorter.
 //
-// Only an I and a D term. The legs are position motors, so a P term would leave a part of the tilt, and in
-// simulation it makes the robot sway. The I term removes the whole tilt, the D term slows the sway down.
+// The I term removes the whole tilt, and the D term slows the sway down. The P term is 0 by default: the legs are
+// position motors, so alone it would leave a part of the tilt, and in simulation it makes the robot sway.
 
 void level_load();       // at startup
 void level_save();       // if something changed. Only with the wheel motors off: writing stops both cores
@@ -15,4 +15,4 @@ bool level_calibrated();
 //   on                false: both legs go back to the same length
 //   zero_progress     balance_zero_progress(). The roll is averaged at the same time, with equal legs, and
 //                     becomes the one that the robot keeps. Without this calibration, the legs stay equal.
-float level_update(float roll, float roll_rate, float RI, float RD, bool on, int zero_progress);
+float level_update(float roll, float roll_rate, float RP, float RI, float RD, bool on, int zero_progress);
