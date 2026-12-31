@@ -1,12 +1,12 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "level.h"
+#include "hip_motor.h"
 #include "logger.h"
 
 const float ROLL_PER_TURN = 72;       // measured: side tilt when leg 1 is longer than leg 2 by one motor turn [deg]
-const float MAX_DIFFERENCE = 0.4f;    // [motor turns], about 29 deg of side tilt
 const float MAX_SPEED = 0.4f;         // [motor turns/s], about 29 deg/s
-const float MAX_ROLL = 35;            // more than this is a fall [deg]
+const float MAX_ROLL = 60;            // more than this is a fall [deg]
 
 static float level_roll = NAN;        // roll of the body on a flat floor, with equal legs [deg]
 static bool unsaved = false;
@@ -58,7 +58,7 @@ static void update_calibration(float roll, int zero_progress) {
 float level_update(float roll, float roll_rate, float RP, float RI, float RD, bool on, bool wait, int zero_progress) {
   static float integral = 0;          // [deg]
   static float difference = 0;        // [motor turns]
-  const float LIMIT = MAX_DIFFERENCE * ROLL_PER_TURN;
+  const float LIMIT = hip_motor_max_difference() * ROLL_PER_TURN;   // one leg at the top, the other at the bottom
 
   update_calibration(roll, zero_progress);
 

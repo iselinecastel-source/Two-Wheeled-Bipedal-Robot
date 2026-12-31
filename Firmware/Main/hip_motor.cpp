@@ -442,6 +442,10 @@ static float travel_of_leg(int leg) {
   return (odrv1_user_data.last_feedback.Pos_Estimate - start_position1) * HIP_UP_1;
 }
 
+float hip_motor_max_difference() {
+  return max_travel;
+}
+
 void hip_motor_set_difference(float turns) {
   difference = turns;
 }
