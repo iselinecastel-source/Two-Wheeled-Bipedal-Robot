@@ -28,15 +28,8 @@ struct BalanceTerms {
 };
 BalanceTerms balance_terms();
 
-// Forgets the correction learned so far. The calibrated angles are kept.
-void balance_forget_angle();
-
 // Progress of the balance angle calibration (command ZERO) [%], -1 = not running
 int balance_zero_progress();
-
-// Always true at the calibrated heights. Elsewhere, false while the robot has not caught up with the last change
-// of height, or when its balance angle is too far to go higher: the legs wait for it.
-bool balance_height_allowed(int direction);
 
 // False after STOP, or while all the angle gains are 0
 bool balance_active();

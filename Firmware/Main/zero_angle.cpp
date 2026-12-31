@@ -57,14 +57,6 @@ bool zero_angle_calibrated() {
   return false;
 }
 
-bool zero_angle_known(float height) {
-  float position = constrain(height / ZERO_STEP, 0.0f, (float)(ZERO_COUNT - 1));
-  int near = lroundf(position);
-  if (fabsf(position - near) * ZERO_STEP <= HEIGHT_TOLERANCE)
-    return !isnan(angles[near]);
-  return !isnan(angles[(int)position]) && !isnan(angles[(int)position + 1]);
-}
-
 float zero_angle_at(float height) {
   int below = -1, above = -1;   // closest calibrated points
   for (int i = 0; i < ZERO_COUNT; i++) {

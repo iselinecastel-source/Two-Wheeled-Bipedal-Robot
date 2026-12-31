@@ -14,8 +14,8 @@
 double desired_velocity = 0;
 double measured_velocity = 0;
 
-double desired_pitch = 0;   // from the P and I terms of the velocity loop
-double lean_target = 0;     // the same with the D term, for the angle loop
+double desired_pitch = 0;   // from the P term of the velocity loop
+double lean_target = 0;     // the same with the I and D terms, for the angle loop
 double pitch = 0;
 
 double angle_output = 0;
@@ -35,18 +35,17 @@ double angle_limit = 20;
 
 double velocity_limit = 4;   // max output of the velocity loop: lean on each side of the balance angle [deg]
 
-// Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the height of the
-// legs. Where it is calibrated (zero_angle.cpp), only the stored value is used. Elsewhere, a correction is learned
-// while the robot stands still: the lean that the velocity loop needs to stay in place moves slowly into it.
-const double MAX_BALANCE_ANGLE = 10;
-const double LEARNING_TIME = 5;           // [s]
-const double LEARNING_TIME_HEIGHT = 2;    // faster while the height changes, and 3 s after [s]
-static uint32_t last_height_change = 0;   // millis(), 0 = never
-double learned_correction = 0;
+// Pitch at which the robot really balances [deg]. It is not exactly 0 and changes with the height of the legs.
+// It only comes from the calibration (zero_angle.cpp), interpolated between the calibrated heights. The robot
+// never learns it by itself: the correction would be wrong as soon as it is lifted or held.
+const double BALANCE_ANGLE_SPEED = 5;   // so that a new calibration does not make it jump [deg/s]
 double balance_angle = 0;
 double leg_height = 0;   // [%], filtered
 
-const double MAX_CORRECTION = 1.5;   // [deg]
+// I term of the velocity loop [deg]. With a calibrated balance angle, it only has small errors to correct, so it is
+// limited: in the air, it would otherwise reach the maximum lean, and the robot would fall when it is put back.
+const double MAX_SPEED_INTEGRAL = 1;
+static double speed_integral = 0;
 
 // D term of the velocity loop: the wheel acceleration, filtered. Measured: when the lean target changes by 1 deg,
 // the wheels first jump by about 2 rad/s to make the robot lean. With a faster filter (0.05 s), the D term
@@ -76,7 +75,7 @@ PID velocityPID(
     &desired_pitch,
     &desired_velocity,
     Kp_velocity,
-    Ki_velocity,
+    0,
     0,
     REVERSE
 );
@@ -107,7 +106,7 @@ static void apply_gains() {
   Ki_velocity = gains.VI;
   Kd_velocity = gains.VD;
   set_gains(anglePID, angle_output, Kp_angle, Ki_angle);   // the D terms are added in balance_update
-  set_gains(velocityPID, desired_pitch, Kp_velocity, Ki_velocity);
+  set_gains(velocityPID, desired_pitch, Kp_velocity, 0);   // I and D too
 }
 
 void balance_init() {
@@ -144,6 +143,8 @@ bool balance_command(String command) {
   if (command == "START") {
     reset_pid(anglePID, angle_output);
     reset_pid(velocityPID, desired_pitch);
+    speed_integral = 0;
+    balance_angle = zero_angle_at(leg_height);
     running = true;
     return true;
   }
@@ -183,28 +184,6 @@ bool balance_serial(const String &line) {
   return true;
 }
 
-void balance_forget_angle() {
-  learned_correction = 0;
-}
-
-bool balance_height_allowed(int direction) {
-  if (direction == 0)
-    return false;
-  if (!running)
-    return true;
-  if (zero_angle_known(leg_height)) {
-    last_height_change = millis();
-    return true;    // the balance angle follows the height by itself
-  }
-  if (desired_velocity != 0)
-    return false;   // driving: the lean is on purpose, so the balance angle cannot be learned
-  last_height_change = millis();
-  if (direction > 0 && fabs(balance_angle) > MAX_BALANCE_ANGLE - 2)
-    return false;
-  // Without a calibration, a high correction means that the balance angle did not follow yet
-  return fabs(desired_pitch) < (zero_angle_calibrated() ? 3 : 1.5) && fabs(measured_velocity) < 3;
-}
-
 BalanceTerms balance_terms() {
   return terms;
 }
@@ -235,7 +214,6 @@ static void update_calibration(float robot_pitch, float wheel_velocity, float jo
     return;
 
   zero_angle_set(index, zero_sum / ZERO_SAMPLES);
-  learned_correction = balance_angle - zero_angle_at(leg_height);   // no jump: it then disappears slowly
   zero_samples = -1;
 }
 
@@ -249,19 +227,8 @@ float balance_update(
   leg_height += 0.15 * (height - leg_height);   // 0.07 s
   apply_gains();
 
-  bool height_changed = last_height_change != 0 && millis() - last_height_change < 3000;
-  bool standing_still = joystick_velocity == 0 && fabs(wheel_velocity) < (height_changed ? 3 : 1);
-  bool known = zero_angle_known(leg_height);
-  if (known)
-    learned_correction *= 0.98;   // disappears in about 1 s, without a jump
-  else if (running && standing_still)
-    learned_correction += desired_pitch * 0.01 / (height_changed ? LEARNING_TIME_HEIGHT : LEARNING_TIME);   // called every 0.01 s
-  // Between calibrated heights, the correction only has to be small. A hand holding the robot must not teach it more.
-  if (zero_angle_calibrated())
-    learned_correction = constrain(learned_correction, -MAX_CORRECTION, MAX_CORRECTION);
-  double calibrated = zero_angle_at(leg_height);
-  balance_angle = constrain(calibrated + learned_correction, -MAX_BALANCE_ANGLE, MAX_BALANCE_ANGLE);
-  learned_correction = balance_angle - calibrated;
+  const double STEP = BALANCE_ANGLE_SPEED * 0.01;   // called every 0.01 s
+  balance_angle += constrain(zero_angle_at(leg_height) - balance_angle, -STEP, STEP);
   update_calibration(robot_pitch, wheel_velocity, joystick_velocity);
 
   pitch = robot_pitch - balance_angle;
@@ -274,12 +241,15 @@ float balance_update(
   // Called at 100 Hz. Each PID skips the calls that come before its own sample time.
   if (velocityPID.Compute()) {
     terms.speed_p = -Kp_velocity * (desired_velocity - measured_velocity);
-    terms.speed_i = desired_pitch - terms.speed_p;
+    double limit = zero_angle_calibrated() ? MAX_SPEED_INTEGRAL : velocity_limit;
+    speed_integral += Ki_velocity * (measured_velocity - desired_velocity) * 0.1;   // called every 0.1 s
+    speed_integral = Ki_velocity == 0 ? 0 : constrain(speed_integral, -limit, limit);
+    terms.speed_i = speed_integral;
   }
   // Same sign as P: the robot leans against its acceleration. The library would calculate D from two
   // speeds, without a filter.
   terms.speed_d = Kd_velocity * acceleration;
-  lean_target = constrain(desired_pitch + terms.speed_d, -velocity_limit, velocity_limit);
+  lean_target = constrain(desired_pitch + speed_integral + terms.speed_d, -velocity_limit, velocity_limit);
   if (anglePID.Compute()) {
     terms.angle_p = Kp_angle * (lean_target - pitch);
     terms.angle_i = angle_output - terms.angle_p;

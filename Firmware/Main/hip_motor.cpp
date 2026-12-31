@@ -478,7 +478,7 @@ int hip_motor_direction() {
   return goal > travel ? 1 : goal < travel ? -1 : 0;
 }
 
-void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
+void hip_motor_change_height(int direction, bool beyond_max) {
   static uint32_t last_progress = 0;   // millis()
   static int last_direction = 1;
   static int strong_count = 0;
@@ -506,7 +506,7 @@ void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
   float behind0 = (leg_target[0] - travel_of_leg(0)) * last_direction;
   float behind1 = (leg_target[1] - travel_of_leg(1)) * last_direction;
   float behind = max(behind0, behind1);
-  if (moving == 0 || !allowed || behind < MAX_LAG)
+  if (moving == 0 || behind < MAX_LAG)
     last_progress = millis();
 
   // Too much force for 0.1 s without reaching the target, also after the movement
@@ -529,7 +529,7 @@ void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
     // the robot sways.
     float distance = goal - travel;
     float fastest = min(travel > max_travel || beyond_max ? SLOW_SPEED : max_speed, sqrtf(2 * ACCELERATION * fabsf(distance)));
-    float wanted = allowed && behind < MAX_LAG ? copysignf(fastest, distance) : 0;
+    float wanted = behind < MAX_LAG ? copysignf(fastest, distance) : 0;
     const float STEP = ACCELERATION * 0.01f;       // called every 0.01 s
     speed += constrain(wanted - speed, -STEP, STEP);
     travel += speed * 0.01f;

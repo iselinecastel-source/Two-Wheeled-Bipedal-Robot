@@ -36,7 +36,6 @@ void initialize() {
   web_controller_send_status(balance_gains(), status);
 
   wheel_motor_enable(false);
-  balance_forget_angle();
   hip_motor_init();             // first: the legs lock at the height they have now
   wheel_motor_align();
   status.imu_ok = imu_init();   // keep the robot still
@@ -228,12 +227,8 @@ void change_height() {
   if (phone_lost)
     hip_motor_stop();
 
-  // The robot is not ready to move: the legs wait, but this is not a blocked leg
-  int moving = direction != 0 ? direction : hip_motor_direction();
-  bool allowed = balance_height_allowed(moving);
-  status.legs_waiting = moving != 0 && !allowed;
   hip_motor_set_speed(settings_leg_speed());
-  hip_motor_change_height(direction, allowed, beyond_max);
+  hip_motor_change_height(direction, beyond_max);
 }
 
 // Why the ESP32 started: an unexpected restart looks like a normal one from outside

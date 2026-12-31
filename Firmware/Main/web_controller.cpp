@@ -409,7 +409,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       !robot.running && Math.abs(robot.height - 100) > 3 && robot.height > 100 ? 'Above the max: "Set max" erases the zeros' :
       !robot.running ? 'START to calibrate. Max: hold the robot, raise it with \u25b2, then "Set max"' :
       measuring ? 'Do not touch the robot' :
-      robot.waiting ? 'The legs wait until the robot is stable' :
       robot.unsaved ? 'Will be saved at the next STOP' :
       `Height ${robot.height.toFixed(0)} %` + (here ? '' : ': go to one of the 5 heights');
   }
@@ -760,7 +759,6 @@ void web_controller_send_status(const BalanceGains &gains, const RobotStatus &st
     zeros.add(zero_angle_get(i));   // null if not calibrated
   doc["zeroProgress"] = balance_zero_progress();
   doc["unsaved"] = zero_angle_unsaved() || level_unsaved() || settings_unsaved();
-  doc["waiting"] = status.legs_waiting;
   doc["pitch"] = status.pitch;
   doc["roll"] = status.roll;
   doc["level"] = level_calibrated();

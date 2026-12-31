@@ -19,9 +19,8 @@ int hip_motor_direction();          // 1 = going up, -1 = going down, 0 = arrive
 // Moves both legs together. Call it every 10 ms. A leg that stays blocked for 2 s, or needs too much current,
 // stops both.
 //   direction    1 or -1 while an arrow is held, 0 = go to the last height asked
-//   allowed      false: the legs wait
 //   beyond_max   may go above 100 %, slowly, to choose a new maximum
-void hip_motor_change_height(int direction, bool allowed, bool beyond_max);
+void hip_motor_change_height(int direction, bool beyond_max);
 
 // Makes leg 1 longer than leg 2 [motor turns], to keep the body level. The average height stays the same,
 // except near the lowest and highest positions. Applied by hip_motor_change_height().

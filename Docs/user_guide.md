@@ -22,7 +22,7 @@ How to run the robot, calibrate it and record a test. To build and upload the fi
    | `LS` + value | Speed of the legs, 10 to 150 % of the height per second |
 
    For example, `AP1.5` sets the angle Kp to 1.5. `AP+0.5` adds 0.5 to it. End each command with a new line.
-4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Tap the **▲** or **▼** arrow to move the legs by 1 %, or hold it to move them continuously. Their speed is **LEG**, behind **Side level** in the **Gains** section. At heights that are not calibrated, release the left stick first, and the legs wait whenever the robot needs time to find its new balance angle. The highest position, 100 %, is set from the **Zeros** section.
+4. Connect a phone to the robot's Wi-Fi and open `http://192.168.4.1`. The **START / STOP** button and the **Gains** section do the same as the serial commands. In landscape mode, the left stick moves the robot forward and backward, and the right stick turns it. Tap the **▲** or **▼** arrow to move the legs by 1 %, or hold it to move them continuously. Their speed is **LEG**, behind **Side level** in the **Gains** section. The highest position, 100 %, is set from the **Zeros** section.
 
 ### Set the maximum height
 
