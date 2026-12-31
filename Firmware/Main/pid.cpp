@@ -47,6 +47,12 @@ double leg_height = 0;   // [%], filtered
 const double MAX_SPEED_INTEGRAL = 1;
 static double speed_integral = 0;
 
+// The wheels no longer do what the controller wants: at their maximum speed target (robot lifted, or stopped by an
+// obstacle), or far from the lean target (it fell). The I term then waits, because the error is not its to correct.
+const double MAX_LEAN_ERROR = 8;    // [deg]
+const int WAIT_SAMPLES = 50;        // and 0.5 s more, the time to stand again
+static int waiting = 0;             // samples left
+
 // D term of the velocity loop: the wheel acceleration, filtered. Measured: when the lean target changes by 1 deg,
 // the wheels first jump by about 2 rad/s to make the robot lean. With a faster filter (0.05 s), the D term
 // reacts to its own jump, and in simulation the robot shakes.
@@ -144,6 +150,7 @@ bool balance_command(String command) {
     reset_pid(anglePID, angle_output);
     reset_pid(velocityPID, desired_pitch);
     speed_integral = 0;
+    waiting = 0;
     balance_angle = zero_angle_at(leg_height);
     running = true;
     return true;
@@ -190,6 +197,10 @@ BalanceTerms balance_terms() {
 
 bool balance_active() {
   return running && (Kp_angle != 0 || Ki_angle != 0 || Kd_angle != 0);
+}
+
+bool balance_waiting() {
+  return waiting > 0;
 }
 
 int balance_zero_progress() {
@@ -242,7 +253,8 @@ float balance_update(
   if (velocityPID.Compute()) {
     terms.speed_p = -Kp_velocity * (desired_velocity - measured_velocity);
     double limit = zero_angle_calibrated() ? MAX_SPEED_INTEGRAL : velocity_limit;
-    speed_integral += Ki_velocity * (measured_velocity - desired_velocity) * 0.1;   // called every 0.1 s
+    if (waiting == 0)
+      speed_integral += Ki_velocity * (measured_velocity - desired_velocity) * 0.1;   // called every 0.1 s
     speed_integral = Ki_velocity == 0 ? 0 : constrain(speed_integral, -limit, limit);
     terms.speed_i = speed_integral;
   }
@@ -261,5 +273,9 @@ float balance_update(
   // D term from the gyro, which measures the pitch rate directly.
   // The library would calculate it from two pitch values, which amplifies the noise.
   double output = angle_output + terms.angle_d;
+  if (fabs(output) >= angle_limit || fabs(lean_target - pitch) > MAX_LEAN_ERROR)
+    waiting = WAIT_SAMPLES;
+  else if (waiting > 0)
+    waiting--;
   return constrain(output, -angle_limit, angle_limit);
 }

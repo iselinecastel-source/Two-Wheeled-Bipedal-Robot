@@ -28,6 +28,9 @@ struct BalanceTerms {
 };
 BalanceTerms balance_terms();
 
+// The wheels can't do what the controller wants (robot lifted, blocked or fallen): the slow corrections wait
+bool balance_waiting();
+
 // Progress of the balance angle calibration (command ZERO) [%], -1 = not running
 int balance_zero_progress();
 
