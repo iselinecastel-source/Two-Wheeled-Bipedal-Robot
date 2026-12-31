@@ -186,9 +186,10 @@ static float difference = 0;        // leg 1 minus leg 2, to keep the body level
 static float leg_target[2] = {};    // from the start position [motor turns]
 static float goal = 0;              // where the travel goes [motor turns]
 static float speed = 0;             // of the travel [motor turns/s]
-static float max_speed = 0.35f;     // chosen on the phone [motor turns/s]
+static float max_speed = 0.6f;      // chosen on the phone [motor turns/s]
 static int blocked = 0;             // direction in which a leg was blocked, 0 = none
 static uint32_t blocked_since = 0;  // millis()
+static bool held = false;           // an arrow is held
 
 // Gains of the PID inside the hip motors, found from the logs. Stiffness 1 = these gains.
 const float POSITION_GAIN = 20;     // [turns/s per turn]
@@ -462,6 +463,7 @@ void hip_motor_set_speed(float percent_per_second) {
 void hip_motor_go_to(float percent) {
   goal = constrain(percent, 0.0f, 100.0f) / 100 * max_travel;
   blocked = 0;
+  held = false;
 }
 
 void hip_motor_step(int percent) {
@@ -480,7 +482,6 @@ void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
   static uint32_t last_progress = 0;   // millis()
   static int last_direction = 1;
   static int strong_count = 0;
-  static bool held = false;
   if (!holding) {
     blocked = 0;
     held = false;
@@ -524,8 +525,8 @@ void hip_motor_change_height(int direction, bool allowed, bool beyond_max) {
     log_event("A leg is blocked");
   } else {
     // Speeds up, then slows down before the goal. When a leg is late, the target waits: the PID of the motor
-    // needs time to build its force. Below about 0.2 turns/s, the legs stick and jump, one after the other,
-    // and the robot sways.
+    // needs time to build its force. When the legs move slowly, they stick and jump, one after the other, and
+    // the robot sways.
     float distance = goal - travel;
     float fastest = min(travel > max_travel || beyond_max ? SLOW_SPEED : max_speed, sqrtf(2 * ACCELERATION * fabsf(distance)));
     float wanted = allowed && behind < MAX_LAG ? copysignf(fastest, distance) : 0;

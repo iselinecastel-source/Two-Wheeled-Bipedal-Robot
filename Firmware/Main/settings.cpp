@@ -13,7 +13,7 @@ struct Settings {
   float max_speed = 1;
   bool custom[ZERO_COUNT] = {};
   Gains at[ZERO_COUNT] = {};
-  float leg_speed = 45;
+  float leg_speed = 70;
 };
 
 // What the older versions saved: the same, with fewer gains, and without the speed of the legs
