@@ -33,5 +33,5 @@ The price is for the quantity bought, which can be higher than the quantity used
 
 - **Mass:** about 1.7 kg according to this list, with some approximate values. The assembled robot weighs 2.14 kg on a scale.
 - **SimpleFOC Mini:** the seller gives 8 to 30 V, but the design files of version 1.0 give 8 to 24 V. Two full 3S batteries in series reach 25.2 V, so check the version of the board before using batteries.
-- **GM3506:** its nominal voltage is 12 V. The drivers receive 24 V, and the firmware limits the motors to 6 V.
+- **GM3506:** its nominal voltage is 12 V. The drivers receive 24 V, and the firmware limits the motors to 7 V.
 - **Equivalent parts:** other sellers work too, if the electrical characteristics, the chips and the pins are the same.

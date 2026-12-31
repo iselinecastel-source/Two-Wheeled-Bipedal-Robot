@@ -20,6 +20,16 @@ const float WHEEL_2_DIRECTION = 1;
 // at 24 V with 12 written here, the motors get twice the voltage set below.
 const float SUPPLY_VOLTAGE = 24;
 
+// Voltage of the wheel motors, which sets their force. A SimpleFOC Mini gives 2.5 A at most, and a motor of 5.6 ohm
+// between two phases (2.8 ohm per phase) takes them at 7 V when its wheel is blocked. A blocked motor also turns
+// almost all its power into heat, so the voltage goes down when the average heat of the last 20 s is too high.
+const float MAX_VOLTAGE = 7;            // [V]
+const float HOT_VOLTAGE = 4;            // never lower [V]
+const float PHASE_RESISTANCE = 2.8f;    // [ohm]
+const float BACK_EMF = 0.039f;          // from the no-load speed of the motor [V per rad/s]
+const float HEAT_ALLOWED = 10;          // the voltage goes down above this [W]
+const float HEAT_TIME = 20;             // [s]
+
 // PWM pins A, B, C (and the enable pin for driver 2)
 BLDCDriver3PWM driver = BLDCDriver3PWM(37, 38, 39);
 BLDCDriver3PWM driver2 = BLDCDriver3PWM(46, 9, 10, 11);
@@ -88,9 +98,8 @@ void wheel_motor_init() {
   motor2.linkDriver(&driver2);
 
   // Motors
-  // Low limit on purpose: a blocked motor turns almost all its power into heat
-  motor.voltage_limit = 6;           // [V]
-  motor2.voltage_limit = 6;
+  motor.voltage_limit = MAX_VOLTAGE;
+  motor2.voltage_limit = MAX_VOLTAGE;
   // [A] Not applied by SimpleFOC in voltage mode, the default torque mode used here
   motor.current_limit = 1;
   motor2.current_limit = 1;
@@ -103,6 +112,13 @@ void wheel_motor_align() {
   align_wanted = true;
   while (align_wanted)
     delay(10);
+}
+
+// Called 1000 times per second. The driver does not measure the current, so it is estimated.
+static void limit_heat(BLDCMotor &motor, bool on, float &heat) {
+  float current = on ? (motor.voltage.q - BACK_EMF * motor.shaft_velocity) / PHASE_RESISTANCE : 0;
+  heat += (1.5f * PHASE_RESISTANCE * current * current - heat) * 0.001f / HEAT_TIME;
+  motor.updateVoltageLimit(constrain(MAX_VOLTAGE - 0.5f * (heat - HEAT_ALLOWED), HOT_VOLTAGE, MAX_VOLTAGE));
 }
 
 void wheel_motor_move() {
@@ -166,10 +182,13 @@ void wheel_motor_move() {
     on = false;
   }
 
-  // 1000 times per second when record.py asks for it: vibrations are too fast for the 100 Hz log
+  // 1000 times per second. For the log, only when record.py asks for it: vibrations are too fast for the 100 Hz log
   static uint32_t last_log = 0;
   if (now - last_log >= 1000) {
     last_log = now;
+    static float heat1 = 0, heat2 = 0;   // [W]
+    limit_heat(motor, on, heat1);
+    limit_heat(motor2, on, heat2);
     LogWheels log;
     log.wheel1_angle_rad = motor.shaft_angle;
     log.wheel1_speed_rads = motor.shaft_velocity;

@@ -203,7 +203,7 @@ Run these one at a time before the full firmware, to check each part on its own.
 - **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
 - **It does not know when it is lifted.** The wheels speed up in the air, so press `STOP` first. An earlier version stopped them by itself, but it also stopped them on obstacles.
 - **`STOP` needs the phone or the serial connection.** If the phone disconnects, the joystick goes back to 0 after 0.5 s, but the robot keeps balancing.
-- **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 6 V motor limit protects the motors from overheating.
+- **The 1 A motor current limit has no effect** in SimpleFOC's voltage mode, which is the mode used here. Only the 7 V limit protects the wheel motors, with an estimate of their heat that lowers it. The motors are small: from a standstill, the robot can only climb obstacles of a few millimetres.
 
 ## Roadmap
 
