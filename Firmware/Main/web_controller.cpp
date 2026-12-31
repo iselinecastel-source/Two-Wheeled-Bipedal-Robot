@@ -317,7 +317,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   const GAIN_GROUPS = {
     'Angle, max km/h': { AP:0.5, AI:1, AD:0.02, KM:0.1 },
     'Speed, hip stiffness': { VP:0.05, VI:0.02, VD:0.01, HS:0.25 },
-    'Side level, leg speed in %/s': { RP:0.05, RI:0.25, RD:0.01, LS:5 }
+    'Side level, leg speed in %/s': { RP:0.1, RI:0.25, RD:0.01, LS:5 }
   };
   const GAIN_LABELS = { HS:'HIP', KM:'MAX', LS:'LEG' };
   const HEIGHTS = [0, 25, 50, 75, 100];

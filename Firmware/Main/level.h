@@ -2,8 +2,8 @@
 
 // Keeps the body level from side to side: one leg gets longer and the other shorter.
 //
-// The I term removes the whole tilt, and the D term slows the sway down. The P term is 0 by default: the legs are
-// position motors, so alone it would leave a part of the tilt, and in simulation it makes the robot sway.
+// RP is the part of the slope of the ground that the legs correct directly (0 to 1), without waiting for the body to
+// be level: fast. The I term removes the tilt that is left: slow, but exact. The D term slows the sway down.
 
 void level_load();       // at startup
 void level_save();       // if something changed. Only with the wheel motors off: writing stops both cores

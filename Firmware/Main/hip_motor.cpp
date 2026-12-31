@@ -446,6 +446,10 @@ float hip_motor_max_difference() {
   return max_travel;
 }
 
+float hip_motor_difference() {
+  return travel_of_leg(0) - travel_of_leg(1);
+}
+
 void hip_motor_set_difference(float turns) {
   difference = turns;
 }

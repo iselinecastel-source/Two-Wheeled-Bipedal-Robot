@@ -36,7 +36,7 @@ static const float MINIMUMS[GAIN_COUNT] = {0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
 // Hip stiffness: measured on the robot, the hip motors are calm at 2, start to vibrate at 2.5 (60 Hz), and
 // at 3.5 the vibration grows until the gyroscope makes the wheels shake too
 const float MAX_STIFFNESS = 2;
-// VD, RI, RD: in simulation, the robot starts to shake above these limits. RP: already from about 0.2
+// VD, RI, RD: in simulation, the robot starts to shake above these limits
 static const float MAXIMUMS[GAIN_COUNT] = {30, 60, 1, 3, 3, MAX_STIFFNESS, 0.05f, 1.5f, 0.1f, 1};
 
 static float *numbers(Gains &gains) {

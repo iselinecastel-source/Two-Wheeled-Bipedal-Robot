@@ -26,6 +26,7 @@ void hip_motor_change_height(int direction, bool beyond_max);
 // except near the lowest and highest positions. Applied by hip_motor_change_height().
 void hip_motor_set_difference(float turns);
 float hip_motor_max_difference();   // when one leg is at 0 % and the other at 100 % [motor turns]
+float hip_motor_difference();       // real length of leg 1 minus leg 2 [motor turns]
 
 // The present height becomes 100 %. The legs can be locked, or free and moved by hand since
 // they were locked at their lowest position.

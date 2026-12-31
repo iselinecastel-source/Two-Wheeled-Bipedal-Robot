@@ -49,7 +49,7 @@ The heights are measured from the position where the legs were locked, so always
 When one wheel is higher than the other, one leg gets longer and the other shorter, so that the body stays level.
 
 1. Put the robot **on a flat floor**, raise the legs to 50 % and press **Set zero here**. The robot puts both legs at the same length, and also remembers the side tilt that it measures there. Until then, this function stays off.
-2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. **RP** makes the first reaction stronger, but it is 0 by default because it made the robot sway in simulation. All three at 0 turn the function off.
+2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. **RP** makes it react at once: it is the part of the ground's slope that the legs correct directly, from 0 to 1. It is 0 by default, because it is only tested in simulation: raise it step by step, up to about 0.8. All three at 0 turn the function off.
 
 To make the robot lean by hand, use the **L2** and **R2** sliders: L2 makes the left leg shorter and R2 the right one, up to 10° of tilt.
 
