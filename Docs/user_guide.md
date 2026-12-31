@@ -51,6 +51,8 @@ When one wheel is higher than the other, one leg gets longer and the other short
 1. Put the robot **on a flat floor**, raise the legs to 50 % and press **Set zero here**. The robot puts both legs at the same length, and also remembers the side tilt that it measures there. Until then, this function stays off.
 2. The gains are behind **Side level**, in the **Gains** section. **RI** removes the tilt: higher is faster, but the robot can start to sway. **RD** slows the sway down. **RP** makes the first reaction stronger, but it is 0 by default because it made the robot sway in simulation. All three at 0 turn the function off.
 
+To make the robot lean by hand, use the **L2** and **R2** sliders: L2 makes the left leg shorter and R2 the right one, up to 10° of tilt.
+
 It can use the whole travel of the legs: one at the top, the other at the bottom. Tilt the floor slowly, and don't pull a slope away from under the robot: with such different legs, it can fall sideways on a flat floor. The function is off when the wheels are off, and below 10 % of the height, where the legs rest on their stops. At the highest position, no leg can get longer, so the other one gets shorter and the robot goes down a little.
 
 ### Gains for each height

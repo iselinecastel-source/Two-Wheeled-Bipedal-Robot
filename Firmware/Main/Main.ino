@@ -23,6 +23,7 @@
 const uint32_t CONTROL_PERIOD_MS = 10;      // 100 Hz
 const float WHEEL_RADIUS = 0.0475f;         // [m]
 const float MIN_HEIGHT_FOR_LEVEL = 10;      // lower, the legs rest on their stops [%]
+const float MAX_SIDE_LEAN = 10;             // with the L2 or R2 slider at its maximum [deg]
 const uint32_t HOLD_TIME = 300;             // an arrow pressed longer than this is held [ms]
 const float TURN_MAX_SPEED = 3.0f;          // added to one wheel, removed from the other [rad/s]
 
@@ -66,6 +67,11 @@ float joystick_speed() {
   return -controller.ly * balance_gains().max_speed / 3.6f / WHEEL_RADIUS;
 }
 
+// Side tilt asked by the sliders [deg]: L2 makes the left leg shorter, R2 the right one. Leg 1 is on the left.
+float side_lean() {
+  return (controller.r2 - controller.l2) / 255.0f * MAX_SIDE_LEAN;
+}
+
 void balance() {
   imu = imu_read(balance_active());
   status.pitch = imu.pitch;
@@ -88,7 +94,7 @@ void balance() {
   Gains gains = settings_gains(status.height);
   bool level_on = balance_active() && hip_motor_target_height() > MIN_HEIGHT_FOR_LEVEL;
   status.roll = imu.roll;
-  status.level_difference = level_update(imu.roll, imu.roll_rate, gains.RP, gains.RI, gains.RD, level_on, balance_waiting(),
+  status.level_difference = level_update(imu.roll, imu.roll_rate, side_lean(), gains.RP, gains.RI, gains.RD, level_on, balance_waiting(),
                                          balance_zero_progress());
   hip_motor_set_difference(status.level_difference);
   if (balance_zero_progress() >= 0 && fabsf(status.level_difference) > 0.002f)
