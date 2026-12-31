@@ -88,7 +88,8 @@ void balance() {
   Gains gains = settings_gains(status.height);
   bool level_on = balance_active() && hip_motor_target_height() > MIN_HEIGHT_FOR_LEVEL;
   status.roll = imu.roll;
-  status.level_difference = level_update(imu.roll, imu.roll_rate, gains.RP, gains.RI, gains.RD, level_on, balance_zero_progress());
+  status.level_difference = level_update(imu.roll, imu.roll_rate, gains.RP, gains.RI, gains.RD, level_on, balance_waiting(),
+                                         balance_zero_progress());
   hip_motor_set_difference(status.level_difference);
   if (balance_zero_progress() >= 0 && fabsf(status.level_difference) > 0.002f)
     balance_command("ZERO");   // starts again

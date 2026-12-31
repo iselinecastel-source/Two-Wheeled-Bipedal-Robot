@@ -4,9 +4,9 @@
 #include "logger.h"
 
 const float ROLL_PER_TURN = 72;       // measured: side tilt when leg 1 is longer than leg 2 by one motor turn [deg]
-const float MAX_DIFFERENCE = 0.2f;    // [motor turns], about 14 deg of side tilt
+const float MAX_DIFFERENCE = 0.4f;    // [motor turns], about 29 deg of side tilt
 const float MAX_SPEED = 0.4f;         // [motor turns/s], about 29 deg/s
-const float MAX_ROLL = 20;            // more than this is a fall [deg]
+const float MAX_ROLL = 35;            // more than this is a fall [deg]
 
 static float level_roll = NAN;        // roll of the body on a flat floor, with equal legs [deg]
 static bool unsaved = false;
@@ -55,12 +55,15 @@ static void update_calibration(float roll, int zero_progress) {
   last_progress = zero_progress;
 }
 
-float level_update(float roll, float roll_rate, float RP, float RI, float RD, bool on, int zero_progress) {
+float level_update(float roll, float roll_rate, float RP, float RI, float RD, bool on, bool wait, int zero_progress) {
   static float integral = 0;          // [deg]
   static float difference = 0;        // [motor turns]
   const float LIMIT = MAX_DIFFERENCE * ROLL_PER_TURN;
 
   update_calibration(roll, zero_progress);
+
+  if (on && wait)
+    return difference;
 
   float correction = 0;               // [deg]
   float error = roll - level_roll;    // NAN if not calibrated
