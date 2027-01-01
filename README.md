@@ -12,17 +12,18 @@ A self-balancing robot with two wheels and articulated legs, designed and built 
 |:---:|:---:|:---:|
 | ![Height change](Media/height_change.gif) | ![Push from the front and back](Media/push.gif) | ![Push from the side](Media/push_side.gif) |
 
-| Balances again after being lifted (older version) | And sometimes, it wobbles and falls |
-|:---:|:---:|
-| ![Lift](Media/lift.gif) | ![Wobble and fall](Media/fall.gif) |
+| Keeps its body level when the ground tilts | Balances again after being lifted (older version) | And sometimes, it wobbles and falls |
+|:---:|:---:|:---:|
+| ![One leg folds while a tray lifts one wheel, and the body stays level](Media/side_level.gif) | ![Lift](Media/lift.gif) | ![Wobble and fall](Media/fall.gif) |
 
-**Full videos (no sound):** [balancing](Media/videos/balancing.mp4) · [driving and turning](Media/videos/driving_and_turning.mp4) · [driving forward](Media/videos/driving_forward.mp4) · [height change](Media/videos/height_change.mp4) · [push, front and back](Media/videos/push_front_and_back.mp4) · [push, from the side](Media/videos/push_side.mp4) · [lift and put back](Media/videos/lift_and_put_back.mp4) · [a failure: wobble and fall](Media/videos/wobble_and_fall.mp4)
+**Full videos (no sound):** [balancing](Media/videos/balancing.mp4) · [driving and turning](Media/videos/driving_and_turning.mp4) · [driving forward](Media/videos/driving_forward.mp4) · [height change](Media/videos/height_change.mp4) · [push, front and back](Media/videos/push_front_and_back.mp4) · [push, from the side](Media/videos/push_side.mp4) · [body level on a tilted tray](Media/videos/side_level.mp4) · [lift and put back](Media/videos/lift_and_put_back.mp4) · [a failure: wobble and fall](Media/videos/wobble_and_fall.mp4)
 
 ## What works
 
 - **Balance** on two wheels, standing still, driving and turning
 - **Height change** from the phone while balancing, with a balance angle calibrated at 5 heights
 - **Recovery** after a push
+- **Level body** when the ground tilts sideways slowly: one leg gets shorter and the other longer
 - **Phone controller** over the robot's own Wi-Fi: joysticks, live tuning and calibration, with no app to install
 - **Measurements**: 100 lines per second to a computer, with a page of graphs for each test, and a memory of what happened before a failure
 
