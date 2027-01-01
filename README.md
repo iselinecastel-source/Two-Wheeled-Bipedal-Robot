@@ -52,7 +52,7 @@ Two PID controllers are cascaded:
 1. **Velocity loop (10 Hz):** compares the wheel speed with the joystick command and outputs a target pitch, limited to ±4° around the balance angle. To move forward, the robot has to lean forward. The balance angle is the pitch at which the robot really balances (about -1.5°, not exactly 0°). It changes with the height of the legs, so it is calibrated at 5 heights and interpolated between them. Its D term makes the robot lean against its own acceleration, which damps the back and forth after a stop.
 2. **Angle loop (100 Hz):** compares the measured pitch with that target and outputs a wheel speed, limited to ±20 rad/s. This is twice the highest driving speed, because the robot has to go faster than its driving speed to slow down or catch itself.
 
-A separate loop keeps the body level from side to side (100 Hz): it compares the side tilt with the one measured on a flat floor, then makes one leg longer and the other shorter. It uses an I and a D term. A P term is available but 0 by default, because the legs are position motors. It is **new and was only tested in simulation**.
+A separate loop keeps the body level from side to side (100 Hz), by making one leg longer and the other shorter. The side tilt of the body, minus the tilt made by the legs, gives the slope of the ground. The P term corrects this slope directly, the I term removes the tilt that is left, and the D term slows the sway down.
 
 SimpleFOC then holds that wheel speed. Its loop runs on every pass of `loop()`, because FOC needs to run as fast as possible.
 
@@ -64,12 +64,26 @@ The pitch comes from a complementary filter: mostly the gyroscope, which is smoo
 
 The default gains, found by testing on the robot. They can be changed from the phone while it balances.
 
+> **These values are not up to date.** The robot was tuned again from the phone after this table was written, and the phone keeps its gains in the robot, not in this repository.
+
 | Loop | Kp | Ki | Kd | Output |
 |---|---|---|---|---|
 | Velocity, 10 Hz | 0.4 | 0.02 | 0.03 | Target pitch, ±4° |
 | Angle, 100 Hz | 4.5 | 16 | 0.2 | Wheel speed, ±20 rad/s |
 
 The hips use the position controller built into their motors, made 1.5 times stiffer by the firmware. The gains can also be different for each height.
+
+More settings were added to the phone page since then:
+
+| On the phone | What it changes |
+|---|---|
+| **RP**, **RI**, **RD** | Gains of the side level |
+| **HIP** | Stiffness of the hips |
+| **LEG** | Speed of the legs when the height changes |
+| **MAX** | Driving speed at full stick |
+| **L2** and **R2** sliders | Lean to the left or to the right, up to 10° |
+
+The [user guide](Docs/user_guide.md) explains how to use them.
 
 ## Hardware
 
