@@ -198,7 +198,9 @@ Run these one at a time before the full firmware, to check each part on its own.
 ## Known limitations
 
 - **No batteries.** The robot needs its external 24 V DC power supply.
-- **It can still wobble from side to side and fall**, as in the last GIF above. A loop that keeps the body level was just added, but it still has to be tuned on the robot.
+- **It wobbles from side to side when the height changes a lot or fast**, because the legs stick, then move one after the other. It can fall, as in the last GIF above.
+- **The loop that keeps the body level is too slow** when the slope of the ground changes quickly, so the robot can tip over.
+- **It sometimes drifts slowly**, mostly after a fall or after being lifted.
 - **The hip motors vibrate at about 60 Hz** when they are made more than twice as stiff as their own settings, so the firmware limits the stiffness.
 - **Changes are saved after `STOP`, not while the robot balances.** If the power is cut before, they are lost.
 - **It does not know when it is lifted.** The wheels speed up in the air, so press `STOP` first. An earlier version stopped them by itself, but it also stopped them on obstacles.
@@ -210,7 +212,9 @@ Run these one at a time before the full firmware, to check each part on its own.
 - [x] Balance, drive and turn
 - [x] Change the height while balancing
 - [ ] Run on batteries
-- [ ] Keep the body level from side to side, by moving each leg on its own (written, to be tested on the robot)
+- [x] Keep the body level from side to side, by moving each leg on its own
+- [ ] Make this correction faster
+- [ ] Stand up alone from its rest position
 - [ ] LQR controller, compared with the current PID
 
 ## Authors
